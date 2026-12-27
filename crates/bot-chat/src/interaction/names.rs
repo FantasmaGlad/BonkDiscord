@@ -61,6 +61,7 @@ mod tests {
 
     use bot_knowledge::Setup;
     use bot_simulation::Machines;
+    use bot_text::Language::French;
 
     use super::*;
 
@@ -80,6 +81,26 @@ mod tests {
         let sent = crate::commands(&machines, &setup, &settings)?;
         let mut sent: Vec<&str> = sent.iter().map(|command| command.name.as_str()).collect();
         let mut known: Vec<&str> = NAMES.iter().map(|name| name.shown).collect();
+        for machine in machines.all() {
+            assert!(
+                French
+                    .get(&format!("data.machine.{}", machine.id))
+                    .is_some()
+            );
+            assert!(French.get(&format!("data.disks.{}", machine.id)).is_some());
+        }
+        for (group, ids) in [
+            ("cpu", setup.cpus.keys().collect::<Vec<_>>()),
+            ("platform", setup.downloads.iter().map(|d| &d.id).collect()),
+            ("manager", setup.packages.iter().map(|p| &p.id).collect()),
+        ] {
+            for id in ids {
+                assert!(
+                    French.get(&format!("data.{group}.{id}")).is_some(),
+                    "{group} {id}"
+                );
+            }
+        }
         sent.sort_unstable();
         known.sort_unstable();
         assert_eq!(sent, known);

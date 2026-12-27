@@ -3,10 +3,36 @@
 
 use crate::script::Refusal;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    Network,
+    Host,
+    Optical,
+    Serve,
+    Window,
+    Machine,
+    Log,
+}
+
+impl Reason {
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Network => "network",
+            Self::Host => "host",
+            Self::Optical => "optical",
+            Self::Serve => "serve",
+            Self::Window => "window",
+            Self::Machine => "machine",
+            Self::Log => "log",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct CommandRule {
     pub name: &'static str,
-    pub refused: Option<&'static str>,
+    pub refused: Option<Reason>,
 }
 
 const fn runs(name: &'static str) -> CommandRule {
@@ -16,15 +42,12 @@ const fn runs(name: &'static str) -> CommandRule {
     }
 }
 
-const fn refused(name: &'static str, reason: &'static str) -> CommandRule {
+const fn refused(name: &'static str, reason: Reason) -> CommandRule {
     CommandRule {
         name,
         refused: Some(reason),
     }
 }
-
-const NETWORK: &str = "a simulated machine has no network; `/image` reads the catalog";
-const HOST: &str = "it describes the computer it runs on, and this one is simulated";
 
 pub const COMMANDS: &[CommandRule] = &[
     runs("list"),
@@ -44,24 +67,21 @@ pub const COMMANDS: &[CommandRule] = &[
     runs("schema"),
     runs("completions"),
     runs("help"),
-    refused("catalog", NETWORK),
-    refused("network", NETWORK),
-    refused("capabilities", HOST),
-    refused("diagnose", HOST),
-    refused("burn", "a simulated machine has no optical drive"),
-    refused("serve", "it waits for a program on its standard input"),
-    refused("gui", "it opens a window"),
+    refused("catalog", Reason::Network),
+    refused("network", Reason::Network),
+    refused("capabilities", Reason::Host),
+    refused("diagnose", Reason::Host),
+    refused("burn", Reason::Optical),
+    refused("serve", Reason::Serve),
+    refused("gui", Reason::Window),
 ];
 
-const OPTIONS: &[(&str, &str)] = &[
-    (
-        "--fixture",
-        "the machine is chosen with the `machine` option",
-    ),
-    ("--image", NETWORK),
-    ("--catalog-url", NETWORK),
-    ("--proxy", NETWORK),
-    ("--log-file", "the log is shown with `-v`"),
+const OPTIONS: &[(&str, Reason)] = &[
+    ("--fixture", Reason::Machine),
+    ("--image", Reason::Network),
+    ("--catalog-url", Reason::Network),
+    ("--proxy", Reason::Network),
+    ("--log-file", Reason::Log),
 ];
 
 pub(crate) fn check(words: &[String]) -> Result<(), Refusal> {
@@ -70,22 +90,19 @@ pub(crate) fn check(words: &[String]) -> Result<(), Refusal> {
         if let Some((_, reason)) = OPTIONS.iter().find(|(option, _)| *option == name) {
             return Err(Refusal::Option {
                 option: name.to_owned(),
-                reason,
+                reason: *reason,
             });
         }
         let word = word.to_ascii_lowercase();
         if word.starts_with("http://") || word.starts_with("https://") {
-            return Err(Refusal::Option {
-                option: "an address".to_owned(),
-                reason: NETWORK,
-            });
+            return Err(Refusal::Address);
         }
     }
     let Some(command) = words.iter().find(|word| !word.starts_with('-')) else {
         return if words.is_empty() {
             Err(Refusal::Unavailable {
                 command: String::new(),
-                reason: "it opens a window",
+                reason: Reason::Window,
             })
         } else {
             Ok(())
@@ -98,7 +115,7 @@ pub(crate) fn check(words: &[String]) -> Result<(), Refusal> {
             ..
         }) => Err(Refusal::Unavailable {
             command: command.clone(),
-            reason,
+            reason: *reason,
         }),
         Some(_) => Ok(()),
     }

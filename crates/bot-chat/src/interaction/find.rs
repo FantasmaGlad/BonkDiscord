@@ -6,16 +6,16 @@ use std::fmt::Write as _;
 use bot_catalog::{Image, Query};
 use twilight_model::channel::message::component::SelectMenuOption;
 
-use super::image::{NOT_LOADED, facts};
+use super::image::facts;
 use super::options::Options;
-use crate::bot::Bot;
+use crate::ask::Ask;
 use crate::reply::Reply;
 use crate::text;
 
 const PAGE: usize = 8;
 const MAX_ID: usize = 100;
 
-pub(super) fn slash(bot: &Bot, options: &Options<'_>) -> Reply {
+pub(super) fn slash(ask: &Ask, options: &Options<'_>) -> Reply {
     let text = |name: &str| options.text(name).map(str::to_owned);
     let query = Query {
         system: text("system"),
@@ -26,27 +26,27 @@ pub(super) fn slash(bot: &Bot, options: &Options<'_>) -> Reply {
         max_gb: options.number("max_gb"),
         text: text("text").unwrap_or_default(),
     };
-    page(bot, &query, 0)
+    page(ask, &query, 0)
 }
 
-pub(super) fn turn(bot: &Bot, state: &str) -> Reply {
+pub(super) fn turn(ask: &Ask, state: &str) -> Reply {
     let read = state
         .split_once(':')
         .and_then(|(number, query)| Some((number.parse::<usize>().ok()?, Query::decode(query)?)));
     match read {
-        Some((number, query)) => page(bot, &query, number),
-        None => Reply::private("This search has expired. Run `/find` again."),
+        Some((number, query)) => page(ask, &query, number),
+        None => ask.refuse("find.expired"),
     }
 }
 
-fn page(bot: &Bot, query: &Query, number: usize) -> Reply {
-    let catalog = bot.knowledge.catalog();
+fn page(ask: &Ask, query: &Query, number: usize) -> Reply {
+    let catalog = ask.bot.knowledge.catalog();
     if catalog.images().is_empty() {
-        return Reply::private(NOT_LOADED);
+        return ask.refuse("catalog_missing");
     }
     let found = catalog.select(query);
     if found.is_empty() {
-        return Reply::private("No image of the catalog matches every filter. Remove one.");
+        return ask.refuse("find.none");
     }
     let pages = found.len().div_ceil(PAGE);
     let number = number.min(pages - 1);
@@ -56,18 +56,20 @@ fn page(bot: &Bot, query: &Query, number: usize) -> Reply {
         .take(PAGE)
         .copied()
         .collect();
-    let mut list = format!(
-        "**{}**, page {} of {pages}\n",
-        text::count(found.len(), "image", "images"),
-        number + 1
-    );
+    let images = ask.language.count("find.images", found.len());
+    let values: [(&str, &dyn std::fmt::Display); 3] = [
+        ("images", &images),
+        ("page", &(number + 1)),
+        ("pages", &pages),
+    ];
+    let mut list = ask.fill("find.page", &values) + "\n";
     for image in &shown {
         let _ = writeln!(
             list,
             "**{}** {}: {}",
             image.title(),
             image.arch,
-            facts(image)
+            facts(image, ask.language)
         );
     }
     let choices = shown.iter().map(|image| SelectMenuOption {
@@ -77,15 +79,18 @@ fn page(bot: &Bot, query: &Query, number: usize) -> Reply {
         label: text::cut(&format!("{} {}", image.title(), image.arch), MAX_ID),
         value: image.id.clone(),
     });
-    let reply = Reply::public(list).choose("image:", "Show an image", choices.collect());
-    turns(reply, &query.encode(), number, pages)
+    let reply = Reply::public(list).choose("image:", ask.text("image.show"), choices.collect());
+    turns(ask, reply, &query.encode(), number, pages)
 }
 
-fn turns(mut reply: Reply, state: &str, number: usize, pages: usize) -> Reply {
+fn turns(ask: &Ask, mut reply: Reply, state: &str, number: usize, pages: usize) -> Reply {
     let mut hidden = false;
     for (label, target) in [
-        ("Previous", number.checked_sub(1)),
-        ("Next", Some(number + 1).filter(|next| *next < pages)),
+        (ask.text("find.previous"), number.checked_sub(1)),
+        (
+            ask.text("find.next"),
+            Some(number + 1).filter(|next| *next < pages),
+        ),
     ] {
         let Some(target) = target else {
             continue;
@@ -98,9 +103,8 @@ fn turns(mut reply: Reply, state: &str, number: usize, pages: usize) -> Reply {
         }
     }
     if hidden {
-        reply.text.push_str(
-            "\nThis search is too long for page buttons. Shorten the text to see the rest.",
-        );
+        reply.text.push('\n');
+        reply.text.push_str(ask.text("find.long"));
     }
     reply
 }

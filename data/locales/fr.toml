@@ -1,0 +1,336 @@
+catalog_missing = "Le catalogue n'est pas chargé. Réessayez dans une minute."
+failed = "La commande a échoué. Réessayez."
+expired = "Ce bouton a expiré. Relancez la commande."
+changed = "Cette commande a changé. Rechargez Discord, puis réessayez."
+publisher = "Éditeur"
+download_link = "Télécharger"
+all_files = "Tous les fichiers"
+
+[limit]
+member = "Trop de commandes. Réessayez dans {seconds} s."
+
+[channel]
+stable = "stable"
+lts = "support long"
+end_of_life = "fin de vie"
+archive = "archive"
+
+[file]
+large = "Le fichier dépasse {size}."
+foreign = "Le fichier n'est pas hébergé par Discord. Joignez-le à la commande."
+lost = "Discord n'a pas rendu le fichier. Envoyez-le de nouveau."
+unread = "Le fichier n'a pas pu être lu. Envoyez-le de nouveau."
+
+[mention]
+empty = "Écrivez une commande après la mention, par exemple `@Bonk list --all`. `/help` liste les autres."
+
+[remove]
+label = "Retirer"
+other = "Seul l'auteur de la commande peut retirer cette réponse."
+
+[run]
+busy = "Toutes les machines simulées sont occupées. Réessayez dans un instant."
+failed = "La simulation a échoué. Réessayez."
+dry = "Sur une machine simulée, une écriture prend `--dry-run`, ou `--simulate` avec un fichier image."
+explain = "Expliquer {code}"
+
+[ending]
+time = "Arrêté à la limite de temps."
+output = "Arrêté à la limite de sortie."
+resource = "Arrêté par une limite de ressources."
+exit = "Code de sortie {code}."
+
+[refusal]
+empty = "Aucune commande à lancer. Exemple : `bonk list --all`."
+long = "Un script tient en {limit} caractères au plus."
+lines = "Un script tient en {limit} commandes au plus."
+shell = "`{found}` relève d'un shell. Seules des commandes `bonk` se lancent ici, une par ligne."
+quote = "Un guillemet n'est pas fermé."
+control = "Un caractère de contrôle n'est pas accepté."
+command = "`{name}` n'est pas une commande `bonk` qui se lance ici."
+option = "`{name}` n'est pas accepté : {reason}."
+address = "Une adresse n'est pas acceptée : {reason}."
+unavailable = "`bonk {name}` ne se lance pas ici : {reason}."
+
+[reason]
+network = "une machine simulée n'a pas de réseau ; `/image` lit le catalogue"
+host = "elle décrit l'ordinateur où elle tourne, et celui-ci est simulé"
+optical = "une machine simulée n'a pas de lecteur optique"
+serve = "elle attend un programme sur son entrée standard"
+window = "elle ouvre une fenêtre"
+machine = "la machine se choisit avec l'option `machine`"
+log = "le journal s'affiche avec `-v`"
+
+[machines]
+title = "Machines simulées"
+files = "Fichiers de chaque machine"
+disks = "`/run` avec `bonk list --all` liste les disques."
+
+[explain]
+exit = "Code de sortie {code}."
+none = "Aucun code d'erreur de Bonk ne correspond. `/explain` complète pendant la saisie."
+message = "Ce message ne contient aucun code d'erreur de Bonk."
+
+[release]
+missing = "La dernière version n'est pas chargée. Réessayez dans une minute."
+link = "Version"
+
+[issue]
+repository = "Choisissez un dépôt de la liste."
+number = "Donnez le numéro du ticket ou de la demande de fusion."
+often = "Trop de lectures de GitHub. Réessayez dans quelques minutes."
+none = "{repository} n'a ni ticket ni demande de fusion #{number}."
+silent = "GitHub ne répond pas. Réessayez dans une minute."
+link = "Ouvrir sur GitHub"
+issue = "Ticket"
+pull = "Demande de fusion"
+open = "ouvert"
+closed = "fermé"
+by = "par {author}"
+
+[help]
+title = "Bonk sur Discord"
+mention = "Une mention lance aussi une commande ; la machine est facultative :"
+menu = "Sur un message, le menu Applications lance ses commandes, explique ses codes d'erreur ou vérifie ses empreintes."
+link = "Référence"
+
+[invite]
+none = "Aucune invitation n'est réglée."
+title = "Le serveur de Bonk"
+link = "Rejoindre"
+
+[add]
+none = "Ce robot ne sert que le serveur de Bonk."
+text = "**Ajouter Bonk**\nÀ un serveur, avec la permission « Gérer le serveur », ou à votre compte, pour avoir ses commandes partout."
+link = "Ajouter le robot"
+
+[bonk]
+none = "Choisissez un membre."
+self = "<@{author}> se bonke. Vérification : réussie."
+other = "<@{author}> bonke <@{target}>. Vérification : réussie."
+
+[packages]
+none = "Choisissez un gestionnaire de la liste, ou voyez {page}."
+bonk = "Ce gestionnaire n'a pas de paquet de Bonk."
+app = "Ce gestionnaire n'a pas de paquet de l'application graphique : `/download` donne son fichier."
+link = "Mettre à jour et retirer"
+
+[download]
+platform = "Choisissez une plateforme de la liste."
+none = "Bonk n'a pas de fichier pour {platform} sur ce processeur ({cpu}). Ceux-ci existent :"
+
+[edition]
+gui = "Application graphique et ligne de commande"
+cli = "Ligne de commande seule"
+
+[diagnose]
+attach = "Joignez le fichier qu'écrit `bonk diagnose`."
+wrong = "Ce n'est pas un fichier de `bonk diagnose` : {error}."
+title = "**bonk {version}** sur {system}"
+latest = "La dernière version est {version}."
+no_disk = "Aucun disque physique dans ce rapport."
+error = "L'inventaire a échoué : {error}"
+
+[diagnose.hidden]
+one = "{n} autre disque n'est pas affiché."
+many = "{n} autres disques ne sont pas affichés."
+
+[image]
+none = "Aucune image du catalogue ne correspond. `/image` complète pendant la saisie."
+released = "publiée le {day}"
+no_usb = "Ne démarre pas depuis une clé USB."
+stale = "L'éditeur n'a pas répondu au dernier contrôle : voici le dernier lien vérifié."
+page = "Cette image se télécharge depuis la page de son éditeur."
+show = "Afficher une image"
+
+[compare]
+two = "Choisissez deux images du catalogue. `/compare` complète pendant la saisie."
+same = "Les deux noms mènent à la même image."
+title = "**{first}** et **{second}**"
+missing = "non donné"
+yes = "oui"
+no = "non"
+version = "Version"
+edition = "Édition"
+arch = "Architecture"
+kind = "Type"
+desktop = "Bureau"
+size = "Taille"
+memory = "Mémoire"
+released = "Publiée"
+support = "Support"
+usb = "Démarre USB"
+
+[find]
+expired = "Cette recherche a expiré. Relancez `/find`."
+none = "Aucune image du catalogue ne remplit tous les filtres. Retirez-en un."
+page = "**{images}**, page {page} sur {pages}"
+previous = "Précédent"
+next = "Suivant"
+long = "Cette recherche est trop longue pour les boutons de page. Raccourcissez le texte pour voir la suite."
+
+[find.images]
+one = "{n} image"
+many = "{n} images"
+
+[hash]
+expected = "Aucune empreinte SHA-256 ici : 64 chiffres hexadécimaux sont attendus, ou un fichier comme `SHA256SUMS`."
+official = "`{start}` OK : **{title}**, le fichier de son [éditeur](<{link}>)."
+expired = "`{start}` NON CONFIRMÉE : **{title}** dans un catalogue dont la date est passée, ce qui ne prouve rien."
+former = "`{start}` ANCIENNE : **{title}**, remplacée dans le catalogue du {day}."
+different = "`{start}` DIFFÉRENTE : le catalogue a une autre empreinte pour ce nom de fichier, **{title}**. Le fichier est abîmé, modifié ou d'une autre construction : ne l'écrivez pas."
+unknown = "`{start}` INCONNUE : aucune image du catalogue n'a cette empreinte. Cela ne dit rien du fichier."
+first = "Seules les {n} premières sont listées."
+total = "{n} empreintes : {official} officielles, {former} remplacées, {different} différentes, {unknown} inconnues, {expired} non confirmées."
+date = "Comparé au catalogue signé du {date}."
+date_expired = "Comparé au catalogue signé du {date}, expiré le {end}."
+
+[recommend]
+use = "À quoi servira l'ordinateur ?"
+use_hint = "Choisissez un usage"
+cpu = "**Quel processeur ?**\n`x86_64` : la plupart des PC. `aarch64` : ARM64, comme un Raspberry Pi. `i686` : x86, pour les vieux PC 32 bits."
+memory = "**Combien de mémoire a l'ordinateur ?**"
+more = "16 Go ou plus"
+unknown = "Je ne sais pas"
+first = "**Est-ce le premier système que vous installez ?**"
+yes = "Oui"
+no = "Non"
+expired = "Ce choix a expiré. Relancez `/recommend`."
+none = "Aucune image suivie du catalogue ne convient. Relancez `/recommend` avec un autre usage, ou `/find`."
+title = "Ceux-ci conviennent"
+needs = "demande {memory} Mo de mémoire"
+unstated = "son éditeur ne dit pas la mémoire nécessaire"
+order = "Dans l'ordre du catalogue, versions suivies seulement."
+
+[follow]
+unknown = "Aucun système du catalogue ne porte ce nom. `/follow` complète pendant la saisie."
+no_arch = "{system} n'a pas d'image `{arch}` au catalogue."
+limit = "Un membre suit {limit} systèmes au plus. `/unfollow` en retire un."
+done = "Vous suivez **{system}**. Un message privé vous dit quand une version, un lien ou une empreinte change, une fois par publication du catalogue.\nVotre identifiant n'est gardé que pour cela, jusqu'à `/unfollow` ou jusqu'à ce que Discord ne puisse plus vous remettre de message. Autorisez les messages privés pour les recevoir."
+on = "{system} sur {arch}"
+none = "Vous ne suivez aucun système. `/follow` avec un système commence."
+title = "Vous suivez"
+every = "toutes les architectures"
+not = "Vous ne suivez pas {system}."
+nothing = "Vous ne suivez aucun système."
+stopped = "Vous ne suivez plus {system}."
+erased = "Vous ne suivez plus rien, et votre identifiant est effacé."
+stop = "Arrêter {system}"
+stop_all = "Tout arrêter"
+
+[digest]
+title = "Catalogue du {date}"
+after = "après {version}"
+from = "de {before} à {after}"
+
+[digest.more]
+one = "{n} autre sur la page de cette publication."
+many = "{n} autres sur la page de cette publication."
+
+[change]
+system_added = "Nouveaux systèmes"
+system_removed = "Systèmes retirés"
+version = "Nouvelles versions"
+hash = "Fichiers remplacés par leur éditeur, même version"
+address = "Liens déplacés"
+channel = "Support modifié"
+added = "Nouvelles images"
+removed = "Images retirées"
+offered = "Téléchargements ajoutés"
+withdrawn = "Téléchargements retirés"
+link_down = "Liens qui ne répondent plus"
+link_back = "Liens qui répondent de nouveau"
+
+[command]
+run = "Lancer une commande bonk sur une machine simulée"
+machines = "Lister les machines simulées et leurs fichiers"
+explain = "Expliquer un code d'erreur de Bonk"
+image = "Afficher une image du catalogue signé"
+find = "Chercher parmi les images du catalogue signé"
+hash = "Vérifier une empreinte SHA-256 dans le catalogue signé"
+compare = "Comparer deux images du catalogue"
+recommend = "Répondre à quatre questions pour obtenir jusqu'à trois images"
+follow = "Recevoir un message privé quand un système change"
+unfollow = "Arrêter ces messages privés"
+release = "Afficher la dernière version de Bonk"
+download = "Obtenir un fichier de la dernière version de Bonk"
+packages = "Obtenir les commandes qui ajoutent le dépôt et installent Bonk"
+issue = "Afficher un ticket ou une demande de fusion de Bonk"
+diagnose = "Lire le fichier de bonk diagnose, réponse visible de vous seul"
+help = "Lister les commandes de ce robot"
+bonk = "Bonker un membre"
+invite = "Obtenir l'invitation du serveur de Bonk"
+add = "Ajouter ce robot à votre serveur ou à votre compte"
+
+[option]
+command = "La commande, par exemple : bonk list --all"
+machine = "La machine simulée"
+code = "Le code, comme E1003, ou des mots de son titre"
+name = "Le système, la version et l'architecture"
+sha256 = "Une ou plusieurs empreintes"
+hashes = "Un fichier d'empreintes, comme SHA256SUMS"
+first = "Une image"
+second = "L'autre"
+system = "Le système, comme Debian"
+arch = "Le processeur, comme aarch64 pour ARM64"
+type = "Le type d'image : live, installer, rescue"
+desktop = "Le bureau, comme gnome"
+use = "L'usage, comme les serveurs"
+max_gb = "Le plus gros téléchargement, en Go"
+text = "Des mots du nom ou de la version"
+follow = "Le système ; sans lui, la liste de ce que vous suivez"
+unfollow = "Le système ; sans lui, tous"
+platform = "Le système où tourne Bonk"
+cpu = "Son processeur ; le plus courant par défaut"
+edition = "Avec l'application graphique, ou la ligne de commande seule"
+manager = "Le gestionnaire de paquets"
+number = "Son numéro"
+repository = "Son dépôt"
+report = "Le fichier JSON qu'écrit bonk diagnose"
+member = "Le membre à bonker"
+
+[data.cpu]
+x86_64 = "x86_64 : la plupart des PC"
+aarch64 = "ARM64 (aarch64) : Raspberry Pi, Apple silicon, téléphones"
+i686 = "x86 (i686) : vieux PC 32 bits"
+riscv64 = "RISC-V"
+universal = "Universel : tout Mac"
+
+[data.platform]
+debian = "Debian, Ubuntu, Mint"
+fedora = "Fedora, RHEL, openSUSE"
+arch = "Arch, Manjaro"
+linux = "Autre Linux, archive"
+windows = "Windows 10 ou plus récent"
+macos = "macOS 12 ou plus récent"
+freebsd = "FreeBSD 14 ou plus récent"
+android = "Android 8 ou plus récent"
+
+[data.manager]
+apt = "APT : Debian, Ubuntu, Mint, Crostini"
+dnf = "DNF : Fedora, RHEL, Rocky, Alma"
+zypper = "Zypper : openSUSE, SLES"
+pacman = "pacman : Arch, Manjaro"
+portage = "Portage : Gentoo"
+pkg = "pkg : FreeBSD 14 ou plus récent, en root"
+brew = "Homebrew : macOS 12 ou plus récent, Linux"
+scoop = "Scoop : Windows 10 ou plus récent"
+script = "Script : Linux, macOS"
+powershell = "Script : Windows, PowerShell"
+termux = "Termux : Android, sans root"
+
+[data.machine]
+freebsd-desktop = "PC FreeBSD"
+macos-laptop = "MacBook"
+windows-laptop = "PC portable Windows"
+linux-faulty = "Disques à problèmes"
+linux-server = "Serveur Linux"
+linux-laptop = "PC portable Linux"
+
+[data.disks]
+freebsd-desktop = "disque système UFS et clé USB"
+macos-laptop = "disque système Apple silicon et clé USB"
+windows-laptop = "disque système NVMe et clé USB"
+linux-faulty = "clé trop petite, lecteur sans carte, disque utilisé par le système"
+linux-server = "disque système SATA, disque de données interne, volumes LVM et clé USB"
+linux-laptop = "disque système NVMe, clé USB et carte SD"

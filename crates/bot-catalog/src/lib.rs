@@ -15,6 +15,6 @@ pub use change::{Change, ChangeKind, Publication, changes};
 pub use choice::Wish;
 pub use history::History;
 pub use image::{Download, Image};
-pub use query::{Field, Query};
+pub use query::{Field, Query, Value};
 pub use source::{Copy, SOURCE, published, read};
 pub use sums::{Sum, Verdict, sums};

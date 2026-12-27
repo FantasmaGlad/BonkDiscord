@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use std::collections::BTreeMap;
+use std::fmt::Display;
+use std::sync::LazyLock;
+
+type Table = BTreeMap<String, String>;
+
+static ENGLISH: LazyLock<Table> =
+    LazyLock::new(|| read(include_str!("../../../data/locales/en.toml")));
+static FRENCH: LazyLock<Table> =
+    LazyLock::new(|| read(include_str!("../../../data/locales/fr.toml")));
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Language {
+    #[default]
+    English,
+    French,
+}
+
+fn read(text: &str) -> Table {
+    let mut table = Table::new();
+    match text.parse::<toml::Table>() {
+        Ok(found) => flatten("", &found, &mut table),
+        Err(error) => tracing::error!(%error, "the texts are not readable"),
+    }
+    table
+}
+
+fn flatten(start: &str, found: &toml::Table, table: &mut Table) {
+    for (name, value) in found {
+        let key = if start.is_empty() {
+            name.clone()
+        } else {
+            format!("{start}.{name}")
+        };
+        match value {
+            toml::Value::Table(inner) => flatten(&key, inner, table),
+            toml::Value::String(text) => {
+                table.insert(key, text.clone());
+            }
+            _ => tracing::error!(key, "a text is not a string"),
+        }
+    }
+}
+
+impl Language {
+    pub const ALL: [Self; 2] = [Self::English, Self::French];
+
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::French => "fr",
+        }
+    }
+
+    #[must_use]
+    pub fn named(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|language| language.id() == id)
+    }
+
+    #[must_use]
+    pub fn of(locale: Option<&str>) -> Self {
+        let start = locale.and_then(|locale| locale.split('-').next());
+        start.and_then(Self::named).unwrap_or_default()
+    }
+
+    fn table(self) -> &'static Table {
+        match self {
+            Self::English => &ENGLISH,
+            Self::French => &FRENCH,
+        }
+    }
+
+    #[must_use]
+    pub fn get(self, key: &str) -> Option<&'static str> {
+        self.table().get(key).map(String::as_str)
+    }
+
+    #[must_use]
+    pub fn text(self, key: &str) -> &'static str {
+        self.get(key)
+            .or_else(|| ENGLISH.get(key).map(String::as_str))
+            .unwrap_or_else(|| {
+                tracing::error!(key, "a text is missing");
+                "?"
+            })
+    }
+
+    #[must_use]
+    pub fn fill(self, key: &str, values: &[(&str, &dyn Display)]) -> String {
+        let mut shown = String::new();
+        let mut rest = self.text(key);
+        while let Some((before, after)) = rest.split_once('{') {
+            shown.push_str(before);
+            let Some((name, next)) = after.split_once('}') else {
+                rest = after;
+                break;
+            };
+            match values.iter().find(|(known, _)| *known == name) {
+                Some((_, value)) => shown.push_str(&value.to_string()),
+                None => tracing::error!(key, name, "a value is missing"),
+            }
+            rest = next;
+        }
+        shown.push_str(rest);
+        shown
+    }
+
+    #[must_use]
+    pub fn count(self, key: &str, number: usize) -> String {
+        let one = match self {
+            Self::English => number == 1,
+            Self::French => number < 2,
+        };
+        let form = if one { "one" } else { "many" };
+        self.fill(&format!("{key}.{form}"), &[("n", &number)])
+    }
+
+    #[must_use]
+    pub fn data<'a>(self, group: &str, id: &str, english: &'a str) -> &'a str {
+        match self {
+            Self::English => english,
+            Self::French => self.get(&format!("data.{group}.{id}")).unwrap_or(english),
+        }
+    }
+}
+
+#[must_use]
+pub fn keys(language: Language) -> Vec<&'static str> {
+    language.table().keys().map(String::as_str).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn places(text: &str) -> Vec<&str> {
+        let mut found: Vec<&str> = text
+            .split('{')
+            .skip(1)
+            .filter_map(|rest| rest.split('}').next())
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
+    #[test]
+    fn each_text_exists_in_both_languages_with_the_same_places() {
+        let shared = |key: &&str| !key.starts_with("data.");
+        let english: Vec<&str> = keys(Language::English);
+        let french: Vec<&str> = keys(Language::French).into_iter().filter(shared).collect();
+        assert!(english.len() > 100);
+        assert_eq!(english, french);
+        for key in english {
+            let (one, other) = (Language::English.text(key), Language::French.text(key));
+            assert_eq!(places(one), places(other), "{key}");
+            assert!(!one.trim().is_empty() && !other.trim().is_empty(), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_locale_leads_to_its_language() {
+        assert_eq!(Language::of(Some("fr")), Language::French);
+        assert_eq!(Language::of(Some("en-GB")), Language::English);
+        assert_eq!(Language::of(Some("de")), Language::English);
+        assert_eq!(Language::of(None), Language::English);
+    }
+
+    #[test]
+    fn values_take_their_place_and_are_not_read_again() {
+        let shown = Language::English.fill("limit.member", &[("seconds", &"{x}")]);
+        assert_eq!(shown, "Too many commands. Try again in {x} s.");
+        assert_eq!(Language::English.count("find.images", 1), "1 image");
+        assert_eq!(Language::French.count("find.images", 0), "0 image");
+        assert_eq!(Language::French.data("cpu", "none", "None"), "None");
+    }
+}

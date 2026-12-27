@@ -98,17 +98,21 @@ fn follows_belong_to_their_member_and_go_with_them() -> Checked {
     store.follow(&follow(1, "fedora", None));
     store.follow(&follow(2, "debian", None));
     store.mark_told(1, 9);
+    store.speak(1, "fr");
+    store.speak(3, "fr");
     store.mark_told(3, 9);
     assert_eq!(store.unfollow(1, Some("fedora")), 1);
     store.close();
     let store = Store::open(&path, 1)?;
     assert_eq!(store.followed_by(1), [follow(1, "debian", Some("aarch64"))]);
     assert_eq!((store.told(1), store.told(2), store.told(3)), (9, 0, 0));
+    assert_eq!(store.language(1).as_deref(), Some("fr"));
+    assert_eq!(store.language(3), None);
     assert_eq!(store.unfollow(1, None), 1);
-    assert_eq!(store.told(1), 0);
+    assert_eq!((store.told(1), store.language(1)), (0, None));
     store.close();
     let kept: u64 = rusqlite::Connection::open(&path)?.query_row(
-        "SELECT COUNT(*) FROM told WHERE member <> 2",
+        "SELECT (SELECT COUNT(*) FROM told WHERE member <> 2) + (SELECT COUNT(*) FROM speech)",
         [],
         |row| row.get(0),
     )?;

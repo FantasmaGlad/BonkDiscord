@@ -19,6 +19,7 @@ bot-knowledge = { path = "crates/bot-knowledge" }
 bot-runner = { path = "crates/bot-runner" }
 bot-simulation = { path = "crates/bot-simulation" }
 bot-store = { path = "crates/bot-store" }
+bot-text = { path = "crates/bot-text" }
 bot-web = { path = "crates/bot-web" }
 
 [workspace.lints.clippy]

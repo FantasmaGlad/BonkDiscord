@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bot_core::{Checks, Knowledge, Limiter, Work};
 use bot_simulation::Simulator;
@@ -13,7 +13,7 @@ use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
-use crate::reply::{LIMIT, Reply};
+use crate::reply::LIMIT;
 use crate::settings::Settings;
 use crate::text;
 
@@ -98,14 +98,6 @@ impl Bot {
             .set_guild_commands(self.settings.guild, &commands)
             .await?;
         Ok(())
-    }
-
-    pub(crate) fn refusal(&self, member: u64) -> Option<Reply> {
-        let wait = self.members.admit(member, Instant::now()).err()?;
-        let seconds = wait.as_secs() + 1;
-        Some(Reply::private(format!(
-            "Too many commands. Try again in {seconds} s."
-        )))
     }
 
     pub async fn log(&self, line: &str) {

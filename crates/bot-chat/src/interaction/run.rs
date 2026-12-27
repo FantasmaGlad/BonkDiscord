@@ -1,100 +1,111 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::sync::Arc;
+use std::fmt::Display;
 
-use bot_simulation::{Outcome, Script, SimulatorError};
-use twilight_model::application::interaction::Interaction;
+use bot_simulation::{Ending, MAX_CHARS, MAX_LINES, Outcome, Refusal, Script, SimulatorError};
+use bot_text::Language;
 use twilight_model::application::interaction::application_command::CommandData;
 use twilight_model::http::attachment::Attachment;
 
 use super::options::Options;
-use crate::bot::Bot;
+use crate::ask::Ask;
 use crate::reply::Reply;
 use crate::text;
 
 const SHOWN: usize = 1600;
 const MAX_CODES: usize = 3;
-const DRY_RUN: &str =
-    "On a simulated machine, a write takes `--dry-run`, or `--simulate` with an image file.";
 
-pub(super) async fn slash(
-    bot: &Arc<Bot>,
-    interaction: &Interaction,
-    options: &Options<'_>,
-) -> Reply {
+pub(super) async fn slash(ask: &Ask, options: &Options<'_>) -> Reply {
     let command = options.text("command").unwrap_or_default();
-    run(bot, author(interaction), options.text("machine"), command).await
+    run(ask, options.text("machine"), command).await
 }
 
-pub(super) async fn message(
-    bot: &Arc<Bot>,
-    interaction: &Interaction,
-    data: &CommandData,
-) -> Reply {
-    run(bot, author(interaction), None, super::targeted(data)).await
+pub(super) async fn message(ask: &Ask, data: &CommandData) -> Reply {
+    run(ask, None, super::targeted(data)).await
 }
 
-pub(super) fn author(interaction: &Interaction) -> u64 {
-    interaction.author_id().map_or(0, |id| id.get())
-}
-
-pub(crate) async fn run(bot: &Bot, author: u64, machine: Option<&str>, source: &str) -> Reply {
+pub(crate) async fn run(ask: &Ask, machine: Option<&str>, source: &str) -> Reply {
     let script = match Script::parse(source) {
         Ok(script) => script,
-        Err(refusal) => return Reply::private(refusal.to_string()),
+        Err(refusal) => return Reply::private(explain(ask, &refusal)),
     };
+    let bot = &ask.bot;
     let machine = machine.unwrap_or(&bot.settings.default_machine);
     if !bot.simulator.is_cached(machine, &script)
-        && let Some(refusal) = bot.refusal(author)
+        && let Some(refusal) = ask.refusal()
     {
         return refusal;
     }
-    let title = bot
-        .simulator
-        .machines()
-        .find(machine)
-        .map_or(machine, |machine| machine.title.as_str());
+    let known = bot.simulator.machines().find(machine);
+    let title = known.map_or(machine, |known| {
+        ask.language.data("machine", &known.id, &known.title)
+    });
     let reply = match bot.simulator.run(machine, &script).await {
-        Ok(outcome) => show(bot, title, &outcome),
-        Err(SimulatorError::TimedOut(outcome)) => show(bot, title, &outcome),
-        Err(SimulatorError::Busy) => {
-            return Reply::private("Every simulated machine is busy. Try again in a moment.");
-        }
+        Ok(outcome) => show(ask, title, &outcome),
+        Err(SimulatorError::TimedOut(outcome)) => show(ask, title, &outcome),
+        Err(SimulatorError::Busy) => return ask.refuse("run.busy"),
         Err(error) => {
             tracing::error!(%error, "a simulation failed");
-            return Reply::private("The simulation failed. Try again.");
+            return ask.refuse("run.failed");
         }
     };
-    reply.action("Remove", format!("delete:{author}"))
+    reply.action(ask.text("remove.label"), format!("delete:{}", ask.member))
 }
 
-fn show(bot: &Bot, title: &str, outcome: &Outcome) -> Reply {
+fn explain(ask: &Ask, refusal: &Refusal) -> String {
+    let because = |key: &str, name: &str, reason: &str| {
+        let reason = ask.text(&format!("reason.{reason}"));
+        ask.fill(key, &[("name", &name), ("reason", &reason)])
+    };
+    let one = |key: &str, name: &str, value: &dyn Display| ask.fill(key, &[(name, value)]);
+    match refusal {
+        Refusal::Empty => ask.text("refusal.empty").to_owned(),
+        Refusal::OpenQuote => ask.text("refusal.quote").to_owned(),
+        Refusal::Control => ask.text("refusal.control").to_owned(),
+        Refusal::TooLong => one("refusal.long", "limit", &MAX_CHARS),
+        Refusal::TooManyLines => one("refusal.lines", "limit", &MAX_LINES),
+        Refusal::Shell(found) => one("refusal.shell", "found", found),
+        Refusal::Command(name) => one("refusal.command", "name", &name.replace('`', "")),
+        Refusal::Address => because("refusal.address", "", "network"),
+        Refusal::Option { option, reason } => because("refusal.option", option, reason.id()),
+        Refusal::Unavailable { command, reason } => {
+            because("refusal.unavailable", command, reason.id())
+        }
+    }
+}
+
+#[must_use]
+pub fn ending(outcome: &Outcome, language: Language) -> String {
+    match outcome.ending() {
+        Ending::Time => language.text("ending.time").to_owned(),
+        Ending::Output => language.text("ending.output").to_owned(),
+        Ending::Resource => language.text("ending.resource").to_owned(),
+        Ending::Exit(code) => language.fill("ending.exit", &[("code", &code)]),
+    }
+}
+
+fn show(ask: &Ask, title: &str, outcome: &Outcome) -> Reply {
     let transcript = outcome.transcript();
-    let mut end = outcome.end();
+    let mut end = ending(outcome, ask.language);
     if transcript.contains("[E5005]") {
-        end = format!("{end} {DRY_RUN}");
+        end = format!("{end} {}", ask.text("run.dry"));
     }
     let shown = text::cut(&transcript, SHOWN);
     let cut = shown.len() < transcript.trim_end().len();
+    let knowledge = &ask.bot.knowledge;
     let mut reply = Reply::public(format!(
         "**{title}**\n{}\n{end} `bonk {}`",
         text::code_block("text", &shown),
-        bot.knowledge.version
+        knowledge.version
     ));
     if cut {
         let bytes = transcript.clone().into_bytes();
         reply.file = Some(Attachment::from_bytes("output.txt".to_owned(), bytes, 1));
     }
-    for known in bot
-        .knowledge
-        .codes
-        .named_in(&transcript)
-        .iter()
-        .take(MAX_CODES)
-    {
+    for known in knowledge.codes.named_in(&transcript).iter().take(MAX_CODES) {
         reply = reply.action(
-            &format!("Explain {}", known.code),
+            &ask.fill("run.explain", &[("code", &known.code)]),
             format!("explain:{}", known.code),
         );
     }

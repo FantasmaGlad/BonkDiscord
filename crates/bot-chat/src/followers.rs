@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use bot_catalog::{Change, Publication};
 use bot_store::Follow;
+use bot_text::Language;
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::UserMarker;
@@ -83,15 +84,20 @@ impl Bot {
 
     async fn tell(&self, member: Id<UserMarker>, changes: &[&Change], sequence: u64) -> Sent {
         let page = self.publication_page(sequence);
-        let mut reply = Reply::public(digest::short(changes, &page, sequence));
+        let language = self.store.language(member.get());
+        let language = Language::of(language.as_deref());
+        let mut reply = Reply::public(digest::short(changes, &page, sequence, language));
         let systems: BTreeSet<(&str, &str)> = changes
             .iter()
             .map(|change| (change.name.as_str(), change.family.as_str()))
             .collect();
         for (name, system) in systems.into_iter().take(MAX_STOPS) {
-            reply = reply.action(&format!("Stop {name}"), format!("unfollow:{system}"));
+            reply = reply.action(
+                &language.fill("follow.stop", &[("system", &name)]),
+                format!("unfollow:{system}"),
+            );
         }
-        reply = reply.action("Stop all", "unfollow:".to_owned());
+        reply = reply.action(language.text("follow.stop_all"), "unfollow:".to_owned());
         let channel = self.http.create_private_channel(member).await?;
         let channel = channel.model().await?.id;
         let sent = self

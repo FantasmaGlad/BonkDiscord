@@ -5,7 +5,7 @@ use bot_github::{Asset, Release};
 use bot_knowledge::{Download, Edition};
 
 use super::options::Options;
-use crate::bot::Bot;
+use crate::ask::Ask;
 use crate::reply::Reply;
 use crate::text;
 
@@ -16,53 +16,52 @@ fn edition(options: &Options<'_>) -> Edition {
     named.unwrap_or(Edition::Window)
 }
 
-pub(super) fn packages(bot: &Bot, options: &Options<'_>) -> Reply {
-    let setup = &bot.knowledge.setup;
+pub(super) fn packages(ask: &Ask, options: &Options<'_>) -> Reply {
+    let setup = &ask.bot.knowledge.setup;
     let manager = options.text("manager").unwrap_or_default();
     let Some(package) = setup.package(manager) else {
-        return Reply::private(format!(
-            "Choose a manager from the list, or see {}.",
-            setup.page
-        ));
+        return Reply::private(ask.fill("packages.none", &[("page", &setup.page)]));
     };
     let wanted = edition(options);
     let (shown, commands) = match package.commands(wanted) {
         Some(commands) => (wanted, commands),
         None => match package.commands(Edition::CommandLine) {
             Some(commands) => (Edition::CommandLine, commands),
-            None => return Reply::private("This manager has no package of Bonk."),
+            None => return ask.refuse("packages.bonk"),
         },
     };
-    let missing = if shown == wanted {
-        ""
-    } else {
-        "\nThis manager has no package of the graphical app: `/download` gives its file."
-    };
-    let page = format!("{}/#{}", setup.page, package.anchor);
-    Reply::public(format!(
-        "**{}**\n{}\n{}{missing}",
-        package.title,
-        shown.title(),
+    let title = ask.language.data("manager", &package.id, &package.title);
+    let mut text = format!(
+        "**{title}**\n{}\n{}",
+        name(ask, shown),
         text::code_block(&package.shell, &commands)
-    ))
-    .link("Update and remove", &page)
+    );
+    if shown != wanted {
+        text = format!("{text}\n{}", ask.text("packages.app"));
+    }
+    let page = format!("{}/#{}", setup.page, package.anchor);
+    Reply::public(text).link(ask.text("packages.link"), &page)
 }
 
-pub(super) fn download(bot: &Bot, options: &Options<'_>) -> Reply {
-    let setup = &bot.knowledge.setup;
-    let Some(release) = bot.knowledge.release() else {
-        return Reply::private("The latest release is not loaded. Try again in a minute.");
+fn name(ask: &Ask, edition: Edition) -> &'static str {
+    ask.text(&format!("edition.{}", edition.id()))
+}
+
+pub(super) fn download(ask: &Ask, options: &Options<'_>) -> Reply {
+    let Some(release) = ask.bot.knowledge.release() else {
+        return ask.refuse("release.missing");
     };
     let platform = options.text("platform").unwrap_or_default();
-    let Some(download) = setup.download(platform) else {
-        return Reply::private("Choose a platform from the list.")
-            .link("Release", &release.html_url);
+    let Some(download) = ask.bot.knowledge.setup.download(platform) else {
+        return ask
+            .refuse("download.platform")
+            .link(ask.text("release.link"), &release.html_url);
     };
     let edition = edition(options);
     let cpu = options.text("arch").unwrap_or(&download.cpu);
     match find(&release, download, edition, cpu) {
-        Some(asset) => show(bot, &release, download, (edition, cpu), asset),
-        None => others(bot, &release, download, edition, cpu),
+        Some(asset) => show(ask, &release, download, (edition, cpu), asset),
+        None => others(ask, &release, download, edition, cpu),
     }
 }
 
@@ -81,16 +80,14 @@ fn find<'a>(
     found
 }
 
-fn processor<'a>(bot: &'a Bot, cpu: &'a str) -> &'a str {
-    bot.knowledge
-        .setup
-        .cpus
-        .get(cpu)
-        .map_or(cpu, String::as_str)
+fn processor<'a>(ask: &'a Ask, cpu: &'a str) -> &'a str {
+    let known = ask.bot.knowledge.setup.cpus.get(cpu);
+    ask.language
+        .data("cpu", cpu, known.map_or(cpu, String::as_str))
 }
 
 fn show(
-    bot: &Bot,
+    ask: &Ask,
     release: &Release,
     download: &Download,
     (edition, cpu): (Edition, &str),
@@ -104,22 +101,21 @@ fn show(
     Reply::public(format!(
         "**Bonk {}, {}**\n{}\n{}\n`{}`, {}{hash}",
         release.tag_name.trim_start_matches('v'),
-        download.title,
-        edition.title(),
-        processor(bot, cpu),
+        ask.language.data("platform", &download.id, &download.title),
+        name(ask, edition),
+        processor(ask, cpu),
         asset.name,
-        text::size(asset.size)
+        text::size(asset.size, ask.language)
     ))
-    .link("Download", &asset.browser_download_url)
-    .link("All files", &release.html_url)
+    .link(ask.text("download_link"), &asset.browser_download_url)
+    .link(ask.text("all_files"), &release.html_url)
 }
 
-fn others(bot: &Bot, release: &Release, download: &Download, edition: Edition, cpu: &str) -> Reply {
-    let text = format!(
-        "Bonk has no file for {} on this processor ({}). These exist:",
-        download.title,
-        processor(bot, cpu)
-    );
+fn others(ask: &Ask, release: &Release, download: &Download, edition: Edition, cpu: &str) -> Reply {
+    let platform = ask.language.data("platform", &download.id, &download.title);
+    let values: [(&str, &dyn std::fmt::Display); 2] =
+        [("platform", &platform), ("cpu", &processor(ask, cpu))];
+    let text = ask.fill("download.none", &values);
     let found = download
         .cpus(edition)
         .filter_map(|cpu| Some((cpu, find(release, download, edition, cpu)?)));
@@ -128,5 +124,5 @@ fn others(bot: &Bot, release: &Release, download: &Download, edition: Edition, c
         .fold(Reply::private(text), |reply, (cpu, asset)| {
             reply.link(cpu, &asset.browser_download_url)
         });
-    reply.link("All files", &release.html_url)
+    reply.link(ask.text("all_files"), &release.html_url)
 }

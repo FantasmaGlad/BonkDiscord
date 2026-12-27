@@ -51,6 +51,7 @@ pub(crate) struct State {
     pub(crate) publications: Vec<Recorded>,
     pub(crate) follows: Vec<Follow>,
     pub(crate) told: HashMap<u64, u64>,
+    pub(crate) speech: HashMap<u64, String>,
     pub(crate) health: Health,
     pub(crate) tidied: Option<u64>,
 }

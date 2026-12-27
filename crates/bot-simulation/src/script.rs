@@ -3,10 +3,10 @@
 
 use std::fmt;
 
-use crate::policy;
+use crate::policy::{self, Reason};
 
-const MAX_LINES: usize = 6;
-const MAX_CHARS: usize = 1000;
+pub const MAX_LINES: usize = 6;
+pub const MAX_CHARS: usize = 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Script {
@@ -22,34 +22,14 @@ pub enum Refusal {
     OpenQuote,
     Control,
     Command(String),
-    Option {
-        option: String,
-        reason: &'static str,
-    },
-    Unavailable {
-        command: String,
-        reason: &'static str,
-    },
+    Address,
+    Option { option: String, reason: Reason },
+    Unavailable { command: String, reason: Reason },
 }
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Empty => write!(f, "No command to run. Example: `bonk list --all`."),
-            Self::TooLong => write!(f, "A script holds {MAX_CHARS} characters at most."),
-            Self::TooManyLines => write!(f, "A script holds {MAX_LINES} commands at most."),
-            Self::Shell(found) => write!(
-                f,
-                "`{found}` belongs to a shell. Only `bonk` commands run here, one per line."
-            ),
-            Self::OpenQuote => write!(f, "A quote is not closed."),
-            Self::Control => write!(f, "A control character is not accepted."),
-            Self::Command(name) => write!(f, "`{name}` is not a `bonk` command that runs here."),
-            Self::Option { option, reason } => write!(f, "`{option}` is not accepted: {reason}."),
-            Self::Unavailable { command, reason } => {
-                write!(f, "`bonk {command}` does not run here: {reason}.")
-            }
-        }
+        write!(f, "a script is refused: {self:?}")
     }
 }
 

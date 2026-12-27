@@ -45,6 +45,20 @@ impl Store {
         }
     }
 
+    #[must_use]
+    pub fn language(&self, member: u64) -> Option<String> {
+        self.state().speech.get(&member).cloned()
+    }
+
+    pub fn speak(&self, member: u64, language: &str) {
+        let mut state = self.state();
+        if state.follows.iter().any(|known| known.member == member) {
+            state.speech.insert(member, language.to_owned());
+            let language = language.to_owned();
+            self.write(Write::Follow(FollowWrite::Speak { member, language }));
+        }
+    }
+
     pub fn unfollow(&self, member: u64, system: Option<&str>) -> usize {
         let mut state = self.state();
         let before = state.follows.len();
@@ -53,6 +67,7 @@ impl Store {
         });
         if state.follows.iter().all(|known| known.member != member) {
             state.told.remove(&member);
+            state.speech.remove(&member);
         }
         self.write(Write::Follow(FollowWrite::Stop {
             member,

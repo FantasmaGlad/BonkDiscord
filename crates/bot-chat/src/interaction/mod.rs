@@ -9,12 +9,12 @@ mod find;
 mod follow;
 mod hash;
 mod image;
+mod install;
 mod lookup;
 mod names;
 mod options;
 mod recommend;
 pub(crate) mod run;
-mod setup;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,6 +25,7 @@ use twilight_model::application::interaction::{Interaction, InteractionData, Int
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
+use crate::ask::Ask;
 use crate::bot::Bot;
 use crate::reply::{Reply, deferred, flags};
 use bot_core::moment::hour_now;
@@ -32,8 +33,6 @@ use options::Options;
 
 const PATIENCE: Duration = Duration::from_millis(2000);
 const HEAD_START: Duration = Duration::from_millis(400);
-
-const FAILED: &str = "This command failed. Try again.";
 
 struct Late {
     token: String,
@@ -72,75 +71,75 @@ async fn answer(
     mut interaction: Interaction,
     started: Instant,
 ) -> InteractionResponse {
+    let ask = Ask::new(bot, &interaction);
     if !is_ours(bot, &interaction) {
-        return Reply::private("This bot serves the Bonk server only.").into_response();
+        return ask.refuse("add.none").into_response();
     }
     match (interaction.kind, interaction.data.take()) {
         (
             InteractionType::ApplicationCommandAutocomplete,
             Some(InteractionData::ApplicationCommand(data)),
-        ) => complete::respond(bot, run::author(&interaction), &data),
+        ) => complete::respond(&ask, &data),
         (InteractionType::ApplicationCommand, Some(InteractionData::ApplicationCommand(data))) => {
-            command(bot, interaction, data, started).await
+            command(&ask, interaction, data, started).await
         }
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
-            component::respond(bot, &interaction, &data)
+            component::respond(&ask, &interaction, &data)
         }
-        _ => Reply::private("This control has expired. Run the command again.").into_response(),
+        _ => ask.refuse("expired").into_response(),
     }
 }
 
 async fn command(
-    bot: &Arc<Bot>,
+    ask: &Ask,
     interaction: Interaction,
     data: Box<CommandData>,
     started: Instant,
 ) -> InteractionResponse {
     let Some(name) = names::named(&data.name) else {
-        return Reply::private("This command has changed. Reload Discord, then try again.")
-            .into_response();
+        return ask.refuse("changed").into_response();
     };
-    bot.store.count(name.counted, hour_now());
+    ask.bot.store.count(name.counted, hour_now());
     let late = Late {
         token: interaction.token.clone(),
         private: name.private,
         started,
     };
-    let worker = Arc::clone(bot);
-    let mut task = tokio::spawn(async move { dispatch(&worker, &interaction, &data).await });
+    let own = ask.clone();
+    let mut task = tokio::spawn(async move { dispatch(&own, &data).await });
     match tokio::time::timeout(PATIENCE, &mut task).await {
         Ok(Ok(reply)) if reply.file.is_none() => reply.into_response(),
         Ok(Ok(reply)) => {
             let ready = tokio::spawn(async move { reply });
-            finish_later(bot, ready, late);
+            finish_later(ask, ready, late);
             deferred(name.private)
         }
         Ok(Err(error)) => {
             tracing::error!(%error, "a command failed");
-            Reply::private(FAILED).into_response()
+            ask.refuse("failed").into_response()
         }
         Err(_) => {
-            finish_later(bot, task, late);
+            finish_later(ask, task, late);
             deferred(name.private)
         }
     }
 }
 
-fn finish_later(bot: &Arc<Bot>, task: JoinHandle<Reply>, late: Late) {
-    let own = Arc::clone(bot);
-    bot.work.start(async move {
-        let bot = own;
+fn finish_later(ask: &Ask, task: JoinHandle<Reply>, late: Late) {
+    let own = ask.clone();
+    ask.bot.work.start(async move {
+        let (ask, bot) = (&own, &own.bot);
         let reply = task.await.unwrap_or_else(|error| {
             tracing::error!(%error, "a command failed");
-            Reply::private(FAILED)
+            ask.refuse("failed")
         });
         tokio::time::sleep(HEAD_START).await;
         let sent = if reply.private && !late.private {
-            tell_alone(&bot, &reply, &late.token).await
+            tell_alone(bot, &reply, &late.token).await
         } else {
-            complete(&bot, &reply, &late.token).await
+            complete(bot, &reply, &late.token).await
         };
-        measure(&bot, late.started);
+        measure(bot, late.started);
         if let Err(error) = sent {
             tracing::error!(%error, "a late answer is not sent");
         }
@@ -182,32 +181,31 @@ pub(super) fn targeted(data: &CommandData) -> &str {
     message.map_or("", |message| message.content.as_str())
 }
 
-async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData) -> Reply {
+async fn dispatch(ask: &Ask, data: &CommandData) -> Reply {
     let options = Options::new(data);
-    let author = run::author(interaction);
     match data.name.as_str() {
-        "run" => run::slash(bot, interaction, &options).await,
-        "Run with Bonk" => run::message(bot, interaction, data).await,
-        "machines" => lookup::machines(bot),
-        "explain" => lookup::explain(bot, options.text("code")),
-        "Explain error codes" => lookup::explain_message(bot, data),
-        "image" => image::image(bot, options.text("name")),
-        "find" => find::slash(bot, &options),
-        "hash" => hash::slash(bot, author, data, &options).await,
-        "Check hashes" => hash::message(bot, data),
-        "compare" => image::compare(bot, &options),
-        "recommend" => recommend::start(bot),
-        "follow" => follow::slash(bot, author, &options),
-        "unfollow" => follow::stop(bot, author, options.text("system")),
-        "release" => lookup::release(bot),
-        "download" => setup::download(bot, &options),
-        "packages" => setup::packages(bot, &options),
-        "issue" => lookup::issue(bot, author, &options).await,
-        "diagnose" => diagnose::read(bot, author, data).await,
-        "invite" => lookup::invite(bot),
-        "add" => lookup::add(bot),
-        "help" => lookup::help(bot),
-        "bonk" => lookup::bonk(interaction, &options),
-        _ => Reply::private("This command has changed. Reload Discord, then try again."),
+        "run" => run::slash(ask, &options).await,
+        "Run with Bonk" => run::message(ask, data).await,
+        "machines" => lookup::machines(ask),
+        "explain" => lookup::explain(ask, options.text("code")),
+        "Explain error codes" => lookup::explain_message(ask, data),
+        "image" => image::image(ask, options.text("name")),
+        "find" => find::slash(ask, &options),
+        "hash" => hash::slash(ask, data, &options).await,
+        "Check hashes" => hash::message(ask, data),
+        "compare" => image::compare(ask, &options),
+        "recommend" => recommend::start(ask),
+        "follow" => follow::slash(ask, &options),
+        "unfollow" => follow::stop(ask, options.text("system")),
+        "release" => lookup::release(ask),
+        "download" => install::download(ask, &options),
+        "packages" => install::packages(ask, &options),
+        "issue" => lookup::issue(ask, &options).await,
+        "diagnose" => diagnose::read(ask, data).await,
+        "invite" => lookup::invite(ask),
+        "add" => lookup::add(ask),
+        "help" => lookup::help(ask),
+        "bonk" => lookup::bonk(ask, &options),
+        _ => ask.refuse("changed"),
     }
 }

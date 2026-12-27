@@ -66,10 +66,14 @@ fn what_cannot_be_simulated_says_why() {
         "list --catalog-url x",
         "list --proxy=x",
         "list --log-file x",
-        "write a HTTP://example.org/a.iso",
-        "write a https://example.org/a.iso",
     ] {
         assert!(matches!(lines(text), Err(Refusal::Option { .. })), "{text}");
+    }
+    for text in [
+        "write a https://example.org/a.iso",
+        "hash HTTP://example.org/a",
+    ] {
+        assert_eq!(lines(text), Err(Refusal::Address), "{text}");
     }
     assert_eq!(lines("rm -rf /"), Err(Refusal::Command("rm".to_owned())));
 }

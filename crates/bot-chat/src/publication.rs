@@ -4,6 +4,7 @@
 use bot_catalog::{Catalog, Change, Publication, changes};
 use bot_knowledge::ReadError;
 use bot_store::Recorded;
+use bot_text::Language;
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::http::attachment::Attachment;
 
@@ -93,7 +94,7 @@ impl Bot {
         };
         let changes: Vec<&Change> = publication.changes.iter().collect();
         let page = self.publication_page(publication.sequence);
-        let mut content = digest::short(&changes, &page, publication.sequence);
+        let mut content = digest::short(&changes, &page, publication.sequence, Language::English);
         let news = changes.iter().any(|change| !change.kind.is_about_a_link());
         let role = self.settings.roles.catalog.filter(|_| news);
         if let Some(role) = role {
