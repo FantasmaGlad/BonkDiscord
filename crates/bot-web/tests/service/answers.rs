@@ -230,3 +230,27 @@ async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
     assert!(world.names().is_empty());
     Ok(())
 }
+
+#[tokio::test]
+async fn invitations_are_given_once_open() -> Result<(), Fault> {
+    let closed = service("closed-invitations").await?;
+    for (name, expected) in [("server", "not open yet"), ("invite", "Bonk server only")] {
+        let answer = closed.interact(&command(1, name, &[])).await?;
+        assert!(
+            text(&answer).contains(expected) && is_private(&answer),
+            "{answer}"
+        );
+    }
+    let open = service("open-invitations").await?;
+    let answer = open.interact(&command(1, "server", &[])).await?;
+    assert!(text(&answer).contains("https://example.org/join") && !is_private(&answer));
+    let answer = open.interact(&command(1, "invite", &[])).await?;
+    let link = answer["data"]["components"][0]["components"][0]["url"].as_str();
+    assert_eq!(
+        link,
+        Some(
+            "https://discord.com/oauth2/authorize?client_id=100&permissions=52224&scope=bot+applications.commands"
+        )
+    );
+    Ok(())
+}

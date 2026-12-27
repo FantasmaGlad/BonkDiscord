@@ -17,6 +17,8 @@ pub struct Settings {
     pub default_machine: String,
     #[serde(default)]
     pub invite: Option<String>,
+    #[serde(default)]
+    pub installable: bool,
     pub channels: Channels,
     pub roles: Roles,
 }

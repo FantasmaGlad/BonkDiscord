@@ -91,6 +91,8 @@ pub(super) fn commands(
             "Read a report of bonk diagnose, shown to you alone",
             vec![file],
         ),
+        simple("server", "Get the invitation of the Bonk server"),
+        simple("invite", "Add this bot to another server"),
         simple("help", "Show what this bot does"),
         slash("bonk", "Bonk a member", vec![member]),
     ];

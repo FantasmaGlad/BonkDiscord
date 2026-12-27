@@ -8,6 +8,7 @@ use bot_github::{ClientError, Kind, Topic};
 use bot_knowledge::ErrorCode;
 use twilight_model::application::interaction::Interaction;
 use twilight_model::application::interaction::application_command::CommandData;
+use twilight_model::guild::Permissions;
 
 use super::options::Options;
 use crate::announce;
@@ -16,6 +17,11 @@ use crate::reply::Reply;
 use crate::text;
 
 const MAX_CODES: usize = 5;
+const NEEDED: u64 = Permissions::VIEW_CHANNEL
+    .union(Permissions::SEND_MESSAGES)
+    .union(Permissions::EMBED_LINKS)
+    .union(Permissions::ATTACH_FILES)
+    .bits();
 
 pub(super) fn machines(bot: &Bot) -> Reply {
     let mut shown = String::from("**Simulated machines**\n");
@@ -156,6 +162,28 @@ pub(super) fn help(bot: &Bot) -> Reply {
         text::code_block("text", "@Bonk list --all\n@Bonk windows-laptop list --all")
     );
     Reply::private(shown).link("Reference", &format!("{}/cli", bot.settings.site))
+}
+
+pub(super) fn server(bot: &Bot) -> Reply {
+    if bot.settings.invite.is_none() {
+        return Reply::private("The server is not open yet.");
+    }
+    let page = format!("{}/join", bot.settings.site);
+    Reply::public(format!("**The Bonk server**\n{page}")).link("Join", &page)
+}
+
+pub(super) fn invite(bot: &Bot) -> Reply {
+    if !bot.settings.installable {
+        return Reply::private(
+            "This bot answers on the Bonk server only for now. `/server` gives its invitation.",
+        );
+    }
+    let application = bot.settings.application;
+    let page = format!(
+        "https://discord.com/oauth2/authorize?client_id={application}&permissions={NEEDED}&scope=bot+applications.commands"
+    );
+    Reply::public("**Add Bonk to your server**\nThe right to manage that server is needed.")
+        .link("Add the bot", &page)
 }
 
 pub(super) fn bonk(interaction: &Interaction, options: &Options<'_>) -> Reply {

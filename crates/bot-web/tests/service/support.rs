@@ -45,7 +45,7 @@ fn program(variable: &str) -> Result<PathBuf, Fault> {
 fn settings(invite: Option<&str>) -> Result<Settings, Fault> {
     Ok(serde_json::from_value(json!({
         "application": "100", "guild": GUILD, "site": "https://example.org", "owner": "nobody",
-        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite,
+        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite, "installable": invite.is_some(),
         "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "mod_log": "4", "bot_log": "5", "catalog": "8"},
         "roles": {"contributor": "6", "releases": "7", "catalog": "9"}
     }))?)

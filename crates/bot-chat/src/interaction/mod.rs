@@ -162,6 +162,8 @@ async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData)
         "install" => ("install", lookup::install(bot, options.text("system"))),
         "issue" => ("issue", lookup::issue(bot, author, &options).await),
         "report" => ("report", report::read(bot, author, data).await),
+        "server" => ("server", lookup::server(bot)),
+        "invite" => ("invite", lookup::invite(bot)),
         "help" => ("help", lookup::help(bot)),
         "bonk" => ("bonk", lookup::bonk(interaction, &options)),
         _ => (
