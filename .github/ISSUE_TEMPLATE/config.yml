@@ -3,5 +3,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a vulnerability
-    url: https://security.bonk-os.app
+    url: https://github.com/FantasmaGlad/BonkDiscord/security/advisories/new
     about: Privately, never in a public issue.

@@ -62,6 +62,9 @@ fn check(bot: &Bot, text: &str) -> Reply {
             let _ = writeln!(shown, "{}", describe(sum, &verdict));
         }
     }
+    if found.len() > SHOWN {
+        let _ = writeln!(shown, "Only the first {SHOWN} are listed.");
+    }
     if found.len() > 1 {
         let [official, former, different, unknown, expired] = counts;
         let _ = write!(
@@ -120,7 +123,9 @@ fn describe(sum: &Sum, verdict: &Verdict<'_>) -> String {
             image.arch
         ),
         Verdict::Unknown => {
-            format!("`{start}` UNKNOWN: no image of the catalog. It proves nothing, good or bad.")
+            format!(
+                "`{start}` UNKNOWN: no image of the catalog has this hash. This says nothing about the file."
+            )
         }
     }
 }

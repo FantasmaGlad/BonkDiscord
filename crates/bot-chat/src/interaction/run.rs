@@ -59,11 +59,11 @@ pub(crate) async fn run(bot: &Bot, author: u64, machine: Option<&str>, source: &
         Ok(outcome) => show(bot, title, &outcome),
         Err(SimulatorError::TimedOut(outcome)) => show(bot, title, &outcome),
         Err(SimulatorError::Busy) => {
-            return Reply::private("All the simulated machines are busy. Try again in a moment.");
+            return Reply::private("Every simulated machine is busy. Try again in a moment.");
         }
         Err(error) => {
             tracing::error!(%error, "a simulation failed");
-            return Reply::private("The simulation failed. The failure is recorded.");
+            return Reply::private("The simulation failed. Try again.");
         }
     };
     reply.action("Remove", format!("delete:{author}"))

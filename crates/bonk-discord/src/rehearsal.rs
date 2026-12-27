@@ -22,11 +22,7 @@ pub(crate) async fn check(config: Config) -> Result<(), Fault> {
     {
         return Err(format!("unknown machine: {}", config.discord.default_machine).into());
     }
-    let expected = commands(
-        simulator.machines(),
-        &knowledge.setup,
-        &config.discord.repositories,
-    )?;
+    let expected = commands(simulator.machines(), &knowledge.setup, &config.discord)?;
     machines(&simulator, &knowledge).await?;
     examples(&simulator, &knowledge).await?;
     println!(

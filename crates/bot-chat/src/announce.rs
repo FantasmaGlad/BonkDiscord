@@ -102,7 +102,7 @@ impl Bot {
 
     pub(crate) async fn merged(&self, topic: &Topic) {
         let line = format!(
-            "**{} {}** is merged: {} <{}>",
+            "**{} #{}** is merged: {} <{}>",
             topic.key.repository,
             topic.key.number,
             text::plain(&topic.title),

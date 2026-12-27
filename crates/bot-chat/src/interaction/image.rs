@@ -44,7 +44,7 @@ fn show(image: &Image) -> Reply {
     }
     if image.is_stale() {
         shown.push_str(
-            "\nIts publisher did not answer at the last check: the link is the last verified one.",
+            "\nThe publisher did not answer at the last check: this is the last verified link.",
         );
     }
     if let Some(note) = &image.note {
@@ -54,7 +54,7 @@ fn show(image: &Image) -> Reply {
         let command = text::code_block("sh", "bonk write <disk> <file>");
         let _ = write!(
             shown,
-            "\nDownloaded from the page of its publisher.\n{command}"
+            "\nThis image is downloaded from the page of its publisher.\n{command}"
         );
         return Reply::public(shown).link("Publisher", image.page());
     };

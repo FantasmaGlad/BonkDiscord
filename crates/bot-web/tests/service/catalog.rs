@@ -48,9 +48,9 @@ async fn a_search_turns_its_pages_and_shows_an_image() -> Result<(), Fault> {
     let none = service
         .interact(&command(1, "find", &[("arch", "riscv64")]))
         .await?;
-    assert!(text(&none).contains("Remove a filter") && is_private(&none));
+    assert!(text(&none).contains("Remove one") && is_private(&none));
     let wrong = service.interact(&click(1, "find:x", &[])).await?;
-    assert!(text(&wrong).contains("not readable"));
+    assert!(text(&wrong).contains("has expired"));
     Ok(())
 }
 

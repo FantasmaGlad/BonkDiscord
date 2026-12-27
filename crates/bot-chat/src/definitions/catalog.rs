@@ -17,9 +17,9 @@ fn searched(name: &str, description: &str, required: bool) -> Value {
 fn filter(field: Field, name: &str) -> Value {
     let description = match field {
         Field::System => "The system, such as Debian",
-        Field::Arch => "The processor, such as aarch64",
-        Field::Kind => "How it starts: live, installer, rescue",
-        Field::Desktop => "Its desktop, such as gnome",
+        Field::Arch => "The processor, such as aarch64 for ARM64",
+        Field::Kind => "The kind of image: live, installer, rescue",
+        Field::Desktop => "The desktop, such as gnome",
         Field::Usage => "What it is for, such as servers",
     };
     searched(name, description, false)
@@ -62,7 +62,7 @@ pub(super) fn commands() -> Vec<Value> {
         ),
         slash(
             "recommend",
-            "Answer four questions, get three systems",
+            "Answer four questions and get up to three images",
             vec![],
         ),
         slash(

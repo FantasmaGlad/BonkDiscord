@@ -31,7 +31,7 @@ async fn a_post_follows_its_issue_until_it_closes() -> Result<(), Fault> {
     let calls = world.take();
     let (call, post) = calls.last().ok_or("no post")?;
     assert_eq!(call, "POST /channels/3/threads");
-    assert_eq!(post["name"], "Bonk 7: Keep awake");
+    assert_eq!(post["name"], "Bonk #7: Keep awake");
     assert_eq!(post["applied_tags"], json!(["31", "34", "33"]));
     assert_eq!(post["message"]["allowed_mentions"], json!({"parse": []}));
 

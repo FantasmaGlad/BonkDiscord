@@ -57,14 +57,14 @@ pub(super) fn explain(bot: &Bot, typed: Option<&str>) -> Reply {
     let codes = &bot.knowledge.codes;
     match codes.find(typed).or_else(|| codes.search(typed).next()) {
         Some(code) => Reply::public(describe(code)),
-        None => Reply::private("No error code of Bonk matches. `/explain` completes as you type."),
+        None => Reply::private("No Bonk error code matches. `/explain` completes as you type."),
     }
 }
 
 pub(super) fn explain_message(bot: &Bot, data: &CommandData) -> Reply {
     let found = bot.knowledge.codes.named_in(super::targeted(data));
     if found.is_empty() {
-        return Reply::private("This message names no error code of Bonk.");
+        return Reply::private("This message contains no Bonk error code.");
     }
     let shown: Vec<String> = found.into_iter().take(MAX_CODES).map(describe).collect();
     Reply::private(shown.join("\n\n"))
@@ -87,21 +87,21 @@ pub(super) async fn issue(bot: &Bot, author: u64, options: &Options<'_>) -> Repl
         .iter()
         .any(|known| known == repository)
     {
-        return Reply::private("This repository is not followed.");
+        return Reply::private("Choose a repository from the list.");
     }
     let Some(number) = options.number("number") else {
-        return Reply::private("A number is expected.");
+        return Reply::private("Give the number of the issue or pull request.");
     };
     if let Some(refusal) = bot.refusal(author) {
         return refusal;
     }
     if bot.lookups.admit(0, Instant::now()).is_err() {
-        return Reply::private("GitHub is read too often. Try again in a few minutes.");
+        return Reply::private("Too many GitHub lookups. Try again in a few minutes.");
     }
     match bot.github.topic(repository, number).await {
         Ok(topic) => Reply::public(describe_topic(&topic)).link("Open on GitHub", &topic.url),
         Err(ClientError::NotFound) => Reply::private(format!(
-            "{repository} has no issue or pull request {number}."
+            "{repository} has no issue or pull request #{number}."
         )),
         Err(error) => {
             tracing::warn!(%error, "GitHub is not reached");
@@ -122,7 +122,7 @@ fn describe_topic(topic: &Topic) -> String {
         format!(", {}", text::plain(&topic.labels.join(", ")))
     };
     format!(
-        "**{} {}: {}**\n{kind}, {state}{labels}, by {}.\n{}",
+        "**{} #{}: {}**\n{kind}, {state}{labels}, by {}.\n{}",
         topic.key.repository,
         topic.key.number,
         text::plain(&topic.title),
@@ -133,33 +133,37 @@ fn describe_topic(topic: &Topic) -> String {
 
 pub(super) fn help(bot: &Bot) -> Reply {
     let mut shown = String::from("**Bonk on Discord**\n");
-    for command in crate::listing(bot.simulator.machines(), &bot.knowledge.setup) {
+    for command in crate::listing(
+        bot.simulator.machines(),
+        &bot.knowledge.setup,
+        &bot.settings,
+    ) {
         let _ = writeln!(shown, "`/{}` {}.", command.name, command.summary);
     }
     let _ = write!(
         shown,
-        "\nA mention runs a command too, with a machine first or not:\n{}\nOn a message, the menu Apps runs its commands or explains its error codes.",
+        "\nA mention also runs a command; the machine is optional:\n{}\nOn a message, the menu Apps runs its commands, explains its error codes or checks its hashes.",
         text::code_block("text", "@Bonk list --all\n@Bonk windows-laptop list --all")
     );
     Reply::private(shown).link("Reference", &format!("{}/cli", bot.settings.site))
 }
 
-pub(super) fn server(bot: &Bot) -> Reply {
+pub(super) fn invite(bot: &Bot) -> Reply {
     if bot.settings.invite.is_none() {
-        return Reply::private("The server is not open yet.");
+        return Reply::private("No invitation is configured.");
     }
     let page = format!("{}/join", bot.settings.site);
     Reply::public(format!("**The Bonk server**\n{page}")).link("Join", &page)
 }
 
-pub(super) fn invite(bot: &Bot) -> Reply {
+pub(super) fn add(bot: &Bot) -> Reply {
     match bot.settings.install_link() {
         Some(link) => {
-            Reply::public("**Add Bonk to your server**\nThe right to manage that server is needed.")
+            Reply::public("**Add Bonk to your server**\nAdding the bot requires the Manage Server permission there.")
                 .link("Add the bot", &link)
         }
         None => Reply::private(
-            "This bot answers on the Bonk server only for now. `/server` gives its invitation.",
+            "This bot serves the Bonk server only.",
         ),
     }
 }
@@ -172,6 +176,6 @@ pub(super) fn bonk(interaction: &Interaction, options: &Options<'_>) -> Reply {
         (Some(author), Some(target)) => Reply::public(format!(
             "<@{author}> bonks <@{target}>. Verification: passed."
         )),
-        _ => Reply::private("A member is expected."),
+        _ => Reply::private("Choose a member."),
     }
 }

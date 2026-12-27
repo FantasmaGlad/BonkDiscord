@@ -4,6 +4,7 @@
 mod attachment;
 mod complete;
 mod component;
+mod diagnose;
 mod find;
 mod follow;
 mod hash;
@@ -12,7 +13,6 @@ mod lookup;
 mod names;
 mod options;
 mod recommend;
-mod report;
 pub(crate) mod run;
 mod setup;
 
@@ -33,7 +33,7 @@ use options::Options;
 const PATIENCE: Duration = Duration::from_millis(2000);
 const HEAD_START: Duration = Duration::from_millis(400);
 
-const FAILED: &str = "This command failed. The failure is recorded.";
+const FAILED: &str = "This command failed. Try again.";
 
 struct Late {
     token: String,
@@ -86,7 +86,7 @@ async fn answer(
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
             component::respond(bot, &interaction, &data)
         }
-        _ => Reply::private("This interaction is not known.").into_response(),
+        _ => Reply::private("This control has expired. Run the command again.").into_response(),
     }
 }
 
@@ -97,7 +97,8 @@ async fn command(
     started: Instant,
 ) -> InteractionResponse {
     let Some(name) = names::named(&data.name) else {
-        return Reply::private("This command is not known.").into_response();
+        return Reply::private("This command has changed. Reload Discord, then try again.")
+            .into_response();
     };
     bot.store.count(name.counted, hour_now());
     let late = Late {
@@ -202,11 +203,11 @@ async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData)
         "download" => setup::download(bot, &options),
         "packages" => setup::packages(bot, &options),
         "issue" => lookup::issue(bot, author, &options).await,
-        "report" => report::read(bot, author, data).await,
-        "server" => lookup::server(bot),
+        "diagnose" => diagnose::read(bot, author, data).await,
         "invite" => lookup::invite(bot),
+        "add" => lookup::add(bot),
         "help" => lookup::help(bot),
         "bonk" => lookup::bonk(interaction, &options),
-        _ => Reply::private("This command is not known."),
+        _ => Reply::private("This command has changed. Reload Discord, then try again."),
     }
 }
