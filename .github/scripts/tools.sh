@@ -6,9 +6,10 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=$ROOT/target/tools
 VERSION=$(jq -r .version "$ROOT/.github/bonk.json")
-SHA256=$(jq -r .sha256 "$ROOT/.github/bonk.json")
-NAME=bonk-cli-$VERSION-linux-x86_64
-TARGET=x86_64-unknown-linux-musl
+ARCH=$(uname -m)
+SHA256=$(jq -er --arg arch "$ARCH" '.sha256[$arch]' "$ROOT/.github/bonk.json")
+NAME=bonk-cli-$VERSION-linux-$ARCH
+TARGET=$ARCH-unknown-linux-musl
 
 mkdir -p "$OUT"
 if [ "$("$OUT/bonk" --version 2> /dev/null || true)" != "bonk $VERSION" ]; then

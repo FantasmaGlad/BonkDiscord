@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use bot_catalog::{Catalog, Publication};
 use bot_github::Release;
-use bot_knowledge::{Codes, Install, Reference};
+use bot_knowledge::{Codes, Examples, Install, Reference};
 use bot_simulation::Simulator;
 use bot_store::Store;
 use tokio::sync::Notify;
@@ -28,6 +28,7 @@ pub struct Knowledge {
     pub codes: Codes,
     pub reference: Reference,
     pub install: Install,
+    pub examples: Examples,
     catalog: RwLock<Arc<Catalog>>,
     history: RwLock<History>,
     release: RwLock<Option<Arc<Release>>>,
@@ -35,12 +36,19 @@ pub struct Knowledge {
 
 impl Knowledge {
     #[must_use]
-    pub fn new(version: String, codes: Codes, reference: Reference, install: Install) -> Self {
+    pub fn new(
+        version: String,
+        codes: Codes,
+        reference: Reference,
+        install: Install,
+        examples: Examples,
+    ) -> Self {
         Self {
             version,
             codes,
             reference,
             install,
+            examples,
             catalog: RwLock::default(),
             history: RwLock::default(),
             release: RwLock::default(),
@@ -101,6 +109,7 @@ pub struct Bot {
     pub(crate) lookups: Limiter,
     pub(crate) forum: tokio::sync::Mutex<()>,
     connected: AtomicBool,
+    greeted: Notify,
 }
 
 impl Bot {
@@ -119,6 +128,7 @@ impl Bot {
             lookups: Limiter::new(15, Duration::from_secs(150)),
             forum: tokio::sync::Mutex::new(()),
             connected: AtomicBool::new(false),
+            greeted: Notify::new(),
         }
     }
 
@@ -127,8 +137,18 @@ impl Bot {
         self.connected.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn set_connected(&self, connected: bool) {
+    pub fn set_connected(&self, connected: bool) {
         self.connected.store(connected, Ordering::Relaxed);
+        if connected {
+            self.greeted.notify_one();
+        }
+    }
+
+    pub async fn connects_within(&self, patience: Duration) -> bool {
+        self.is_connected()
+            || tokio::time::timeout(patience, self.greeted.notified())
+                .await
+                .is_ok()
     }
 
     pub async fn register_commands(&self) -> Result<(), twilight_http::Error> {

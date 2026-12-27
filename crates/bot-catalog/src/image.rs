@@ -12,14 +12,6 @@ pub struct Download {
     pub size_bytes: u64,
 }
 
-impl Download {
-    #[must_use]
-    pub fn file_name(&self) -> String {
-        let name = self.url.rsplit('/').next().unwrap_or_default();
-        name.replace("%20", " ")
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Image {
     pub id: String,
@@ -43,6 +35,8 @@ pub struct Image {
     pub ram_mb: Option<u64>,
     #[serde(default)]
     pub official_page: Option<String>,
+    #[serde(default)]
+    file_name: Option<String>,
     #[serde(flatten)]
     pub download: Option<Download>,
     #[serde(default = "boots")]
@@ -74,6 +68,16 @@ impl Image {
     #[must_use]
     pub fn is_supported(&self) -> bool {
         matches!(self.channel.as_str(), "stable" | "lts")
+    }
+
+    #[must_use]
+    pub fn file_name(&self) -> Option<String> {
+        let last = |download: &Download| {
+            let name = download.url.rsplit('/').next().unwrap_or_default();
+            name.replace("%20", " ")
+        };
+        let known = self.file_name.clone();
+        known.or_else(|| self.download.as_ref().map(last))
     }
 
     #[must_use]

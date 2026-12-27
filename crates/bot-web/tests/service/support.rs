@@ -10,10 +10,10 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use bot_chat::{Bot, Knowledge, Parts, Settings, hour_now};
-use bot_knowledge::{Bonk, Codes, Install, Reference};
+use bot_knowledge::{Bonk, Codes, Examples, Install, Reference};
 use bot_simulation::{Capacity, Machines, Sandbox, Simulator};
 use bot_store::Store;
-use bot_web::{PublicKey, Site, router};
+use bot_web::{Hashes, PublicKey, Site, router, visitors};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -21,6 +21,7 @@ use tower::ServiceExt;
 pub type Fault = Box<dyn Error + Send + Sync>;
 
 pub const GUILD: &str = "200";
+pub const INVITE: &str = "https://discord.gg/example";
 pub const SECRET: &[u8] = b"webhook secret";
 
 pub struct Service {
@@ -41,10 +42,10 @@ fn program(variable: &str) -> Result<PathBuf, Fault> {
         .ok_or_else(|| format!("{variable} names no program: see .github/scripts/tools.sh").into())
 }
 
-fn settings() -> Result<Settings, Fault> {
+fn settings(invite: Option<&str>) -> Result<Settings, Fault> {
     Ok(serde_json::from_value(json!({
         "application": "100", "guild": GUILD, "site": "https://example.org", "owner": "nobody",
-        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop",
+        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite,
         "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "mod_log": "4", "bot_log": "5", "catalog": "8"},
         "roles": {"contributor": "6", "releases": "7", "catalog": "9"}
     }))?)
@@ -84,13 +85,15 @@ pub async fn service_with(
         cached: 1024,
     };
     let install = Install::parse(&std::fs::read_to_string(data("install.toml"))?)?;
+    let examples = Examples::parse(&std::fs::read_to_string(data("examples.toml"))?)?;
     let bot = Arc::new(Bot::new(Parts {
-        settings: settings()?,
+        settings: settings(name.contains("open").then_some(INVITE))?,
         knowledge: Knowledge::new(
             bonk.version().await?,
             Codes::read(&bonk).await?,
-            Reference::read(&bonk, &["list"]).await?,
+            Reference::read(&bonk, &["list", "backup"]).await?,
             install,
+            examples,
         ),
         simulator: Simulator::new(machines, sandbox, capacity),
         store: Store::open(&folder.join("bot.sqlite"), hour_now())?,
@@ -103,9 +106,11 @@ pub async fn service_with(
         bot: Arc::clone(&bot),
         public_key: PublicKey::parse(&public)?,
         github_secret: SECRET.to_vec(),
-        indexed: false,
+        indexed: true,
         started: Instant::now(),
         version: "0.0.0",
+        hashes: Hashes::default(),
+        visitors: visitors(),
     };
     Ok(Service {
         router: router(Arc::new(site)),

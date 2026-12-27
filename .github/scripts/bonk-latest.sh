@@ -18,7 +18,14 @@ fi
 gh release download "$tag" --repo "$BONK" --dir "$WORK" --pattern SHA256SUMS --pattern SHA256SUMS.asc
 gpg --batch --dearmor -o "$WORK/key.gpg" "$KEY"
 gpgv --keyring "$WORK/key.gpg" "$WORK/SHA256SUMS.asc" "$WORK/SHA256SUMS"
-sha256=$(awk -v name="bonk-cli-$version-linux-x86_64.tar.gz" '$2 == name {print $1}' "$WORK/SHA256SUMS")
-[[ $sha256 =~ ^[0-9a-f]{64}$ ]] || { echo "no hash for bonk $version" >&2; exit 1; }
-jq -n --arg version "$version" --arg sha256 "$sha256" '{version: $version, sha256: $sha256}' > .github/bonk.json
+published() {
+  local hash
+  hash=$(awk -v name="bonk-cli-$version-linux-$1.tar.gz" '$2 == name {print $1}' "$WORK/SHA256SUMS")
+  [[ $hash =~ ^[0-9a-f]{64}$ ]] || { echo "no hash for bonk $version on $1" >&2; exit 1; }
+  echo "$hash"
+}
+x86_64=$(published x86_64)
+aarch64=$(published aarch64)
+jq -n --arg version "$version" --arg x86_64 "$x86_64" --arg aarch64 "$aarch64" \
+  '{version: $version, sha256: {x86_64: $x86_64, aarch64: $aarch64}}' > .github/bonk.json
 echo "version=$version" >> "${GITHUB_OUTPUT:-/dev/stdout}"

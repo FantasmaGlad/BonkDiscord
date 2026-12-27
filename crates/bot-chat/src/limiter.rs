@@ -7,14 +7,15 @@ use std::time::{Duration, Instant};
 
 const TRACKED: usize = 10_000;
 
-pub(crate) struct Limiter {
+pub struct Limiter {
     allowance: Duration,
     refill: Duration,
     busy_until: Mutex<HashMap<u64, Instant>>,
 }
 
 impl Limiter {
-    pub(crate) fn new(burst: u32, refill: Duration) -> Self {
+    #[must_use]
+    pub fn new(burst: u32, refill: Duration) -> Self {
         Self {
             allowance: refill * burst.saturating_sub(1),
             refill,
@@ -22,7 +23,7 @@ impl Limiter {
         }
     }
 
-    pub(crate) fn admit(&self, member: u64, now: Instant) -> Result<(), Duration> {
+    pub fn admit(&self, member: u64, now: Instant) -> Result<(), Duration> {
         let mut busy_until = self
             .busy_until
             .lock()

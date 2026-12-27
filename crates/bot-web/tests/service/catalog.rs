@@ -319,3 +319,16 @@ async fn an_outage_becomes_an_incident_after_two_minutes() -> Result<(), Fault> 
     assert_eq!(bot.store.health().incidents().len(), 2);
     Ok(())
 }
+
+#[tokio::test]
+async fn the_first_heartbeat_waits_for_discord() -> Result<(), Fault> {
+    let service = service("greeting").await?;
+    let bot = std::sync::Arc::clone(&service.bot);
+    let wait = std::time::Duration::from_millis(50);
+    assert!(!bot.connects_within(wait).await);
+    let later = tokio::spawn(async move { bot.connects_within(wait * 100).await });
+    service.bot.set_connected(true);
+    assert!(later.await?);
+    assert!(service.bot.connects_within(wait).await);
+    Ok(())
+}

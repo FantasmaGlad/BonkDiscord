@@ -21,6 +21,7 @@ pub use bot::{Bot, Knowledge, Parts};
 pub use definitions::{ChatCommand, commands, listing};
 pub use health::{Check, Component};
 pub use interaction::respond;
+pub use limiter::Limiter;
 pub use mention::{answer_mention, listen};
 pub use moment::hour_now;
 pub use settings::{Channels, Roles, Settings};

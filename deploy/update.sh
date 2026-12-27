@@ -64,7 +64,8 @@ if grep -qxF "$VERSION" "$STATE_DIRECTORY/refused" 2> /dev/null; then
   exit 0
 fi
 
-DEB=${PACKAGE}_${VERSION}_amd64.deb
+ARCH=$(dpkg --print-architecture)
+DEB=${PACKAGE}_${VERSION}_$ARCH.deb
 for name in SHA256SUMS SHA256SUMS.asc "$DEB"; do asset "$name"; done
 gpgv --quiet --keyring "$KEYRING" "$WORK/SHA256SUMS.asc" "$WORK/SHA256SUMS" || refuse "its signature is wrong"
 grep -F "  $DEB" "$WORK/SHA256SUMS" > "$WORK/expected" || refuse "its hash is not published"
@@ -72,7 +73,7 @@ grep -F "  $DEB" "$WORK/SHA256SUMS" > "$WORK/expected" || refuse "its hash is no
 rehearse || refuse "its rehearsal fails"
 
 install -m 600 "$WORK/$DEB" "$CACHE_DIRECTORY/$DEB"
-PREVIOUS=$CACHE_DIRECTORY/${PACKAGE}_${INSTALLED}_amd64.deb
+PREVIOUS=$CACHE_DIRECTORY/${PACKAGE}_${INSTALLED}_$ARCH.deb
 if dpkg --install "$CACHE_DIRECTORY/$DEB" && serves "$VERSION"; then
   find "$CACHE_DIRECTORY" -name '*.deb' ! -path "$PREVIOUS" ! -name "$DEB" -delete
   echo "version $VERSION is installed"
