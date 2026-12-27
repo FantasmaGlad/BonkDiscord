@@ -59,21 +59,14 @@ pub async fn service(name: &str) -> Result<Service, Fault> {
     service_with(name, http, nowhere).await
 }
 
-pub async fn service_with(
-    name: &str,
-    http: twilight_http::Client,
-    github: &str,
-) -> Result<Service, Fault> {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder)?;
-    }
-    std::fs::create_dir_all(&folder)?;
-    let program_path = program("BONK")?;
-    let bonk = Bonk::new(&program_path, &folder);
+fn folder(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
+}
+
+fn simulator(folder: &Path) -> Result<Simulator, Fault> {
     let machines = Machines::load(&data("machines"))?;
     let sandbox = Sandbox::prepare(
-        &program_path,
+        &program("BONK")?,
         &program("BOT_RUNNER")?,
         &data("samples"),
         &folder.join("captures"),
@@ -84,23 +77,40 @@ pub async fn service_with(
         waiting: 1000,
         cached: 1024,
     };
+    Ok(Simulator::new(machines, sandbox, capacity))
+}
+
+pub async fn bot(name: &str, http: twilight_http::Client, github: &str) -> Result<Bot, Fault> {
+    let folder = folder(name);
+    let bonk = Bonk::new(&program("BONK")?, &folder);
     let read = |name: &str| std::fs::read_to_string(data(name));
-    let setup = Setup::parse(&read("packages.toml")?, &read("downloads.toml")?)?;
-    let examples = Examples::parse(&std::fs::read_to_string(data("examples.toml"))?)?;
-    let bot = Arc::new(Bot::new(Parts {
+    Ok(Bot::new(Parts {
         settings: settings(name.contains("open").then_some(INVITE))?,
         knowledge: Knowledge::new(
             bonk.version().await?,
             Codes::read(&bonk).await?,
             Reference::read(&bonk, &["list", "backup"]).await?,
-            setup,
-            examples,
+            Setup::parse(&read("packages.toml")?, &read("downloads.toml")?)?,
+            Examples::parse(&read("examples.toml")?)?,
         ),
-        simulator: Simulator::new(machines, sandbox, capacity),
+        simulator: simulator(&folder)?,
         store: Store::open(&folder.join("bot.sqlite"), hour_now())?,
         http,
         github: bot_github::Client::new(github, "nobody"),
-    }));
+    }))
+}
+
+pub async fn service_with(
+    name: &str,
+    http: twilight_http::Client,
+    github: &str,
+) -> Result<Service, Fault> {
+    let folder = folder(name);
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    std::fs::create_dir_all(&folder)?;
+    let bot = Arc::new(bot(name, http, github).await?);
     let key = SigningKey::from_bytes(&[7; 32]);
     let public = hex(key.verifying_key().as_bytes());
     let site = Site {

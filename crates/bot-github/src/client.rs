@@ -10,6 +10,8 @@ use crate::event::Release;
 use crate::topic::{RawTopic, Topic};
 
 pub const API: &str = "https://api.github.com";
+const PAGE: usize = 100;
+const MAX_PAGES: usize = 20;
 const MAX_BODY: u64 = 8 << 20;
 
 #[derive(Debug)]
@@ -53,16 +55,25 @@ impl Client {
     }
 
     pub async fn open_topics(&self, repository: &str) -> Result<Vec<Topic>, ClientError> {
-        let path = format!(
-            "repos/{}/{repository}/issues?state=open&per_page=100",
-            self.owner
-        );
-        let raw: Vec<RawTopic> = self.get(path).await?;
-        Ok(raw
-            .into_iter()
-            .filter(RawTopic::is_personal)
-            .map(|raw| raw.into_topic(repository, None))
-            .collect())
+        let mut topics = Vec::new();
+        for page in 1..=MAX_PAGES {
+            let raw: Vec<RawTopic> = self
+                .get(format!(
+                    "repos/{}/{repository}/issues?state=open&per_page={PAGE}&page={page}",
+                    self.owner
+                ))
+                .await?;
+            let last = raw.len() < PAGE;
+            let personal = raw.into_iter().filter(RawTopic::is_personal);
+            topics.extend(personal.map(|raw| raw.into_topic(repository, None)));
+            if last {
+                return Ok(topics);
+            }
+        }
+        Err(ClientError::Failed(format!(
+            "{repository} has more than {} open topics",
+            MAX_PAGES * PAGE
+        )))
     }
 
     pub async fn topic(&self, repository: &str, number: u64) -> Result<Topic, ClientError> {

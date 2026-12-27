@@ -13,9 +13,9 @@ use tower::ServiceExt;
 
 fn catalog(sequence: u64, version: &str, digit: char) -> String {
     let image = json!({"id": "void-x86_64", "family": "void", "name": "Void <b>", "version": version, "arch": "x86_64",
-        "channel": "stable", "homepage": "https://example.org/", "url": "https://example.org/void.iso",
+        "channel": "stable", "homepage": "https://example.org/", "url": "https://example.org/void.iso?a=1&b=\"",
         "sha256": digit.to_string().repeat(64), "size_bytes": 1_000_000_000});
-    json!({"sequence": sequence, "families": [{"id": "void", "name": "Void"}], "images": [image]})
+    json!({"sequence": sequence, "expires_unix": sequence + 1000, "families": [{"id": "void", "name": "Void"}], "images": [image]})
         .to_string()
 }
 
@@ -130,6 +130,7 @@ async fn a_publication_has_its_page_and_its_feed() -> Result<(), Fault> {
         page.contains("Void &lt;b&gt; 2")
             && page.contains("from 1 to 2")
             && page.contains(&"b".repeat(64))
+            && page.contains("void.iso?a=1&amp;b=&quot;\"")
     );
     let (_, feed) = service.get("/catalog.atom").await?;
     assert!(feed.contains(&format!("<updated>{}</updated>", moment::iso(now))));
@@ -137,6 +138,20 @@ async fn a_publication_has_its_page_and_its_feed() -> Result<(), Fault> {
     assert!(feed.contains("GitHub") && feed.contains("1 h 30 min"));
     let (_, page) = service.get("/incidents").await?;
     assert!(page.contains("GitHub") && page.contains("1 h 30 min"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn every_answer_forbids_scripts_and_frames() -> Result<(), Fault> {
+    let service = service("policy").await?;
+    for path in ["/", "/api", "/nowhere", "/style.css"] {
+        let request = Request::get(path).body(Body::empty())?;
+        let answer = service.router.clone().oneshot(request).await?;
+        let policy = answer.headers()["content-security-policy"].to_str()?;
+        assert!(policy.starts_with("default-src 'none'"), "{path}: {policy}");
+        assert!(!policy.contains("unsafe") && policy.contains("frame-ancestors 'none'"));
+        assert_eq!(answer.headers()["x-content-type-options"], "nosniff");
+    }
     Ok(())
 }
 
@@ -174,14 +189,18 @@ async fn the_api_answers_about_the_catalog() -> Result<(), Fault> {
         read(&format!("/api/hash/{}", "c".repeat(64))).await?["result"]["verdict"],
         "unknown"
     );
+    let expired = catalog(now + 1, "2", 'b').replace("expires_unix", "was_unix");
+    service.bot.take_catalog(expired)?;
+    let old = read(&format!("/api/hash/{}", "b".repeat(64))).await?;
+    assert_eq!(old["result"]["verdict"], "expired");
     assert_eq!(
         service.get("/api/hash/abc").await?.0,
         StatusCode::BAD_REQUEST
     );
-    assert_eq!(
-        service.get("/api/images?color=red").await?.0,
-        StatusCode::BAD_REQUEST
-    );
+    let long = format!("/api/images?text={}", "a".repeat(101));
+    for wrong in ["/api/images?color=red", &long] {
+        assert_eq!(service.get(wrong).await?.0, StatusCode::BAD_REQUEST);
+    }
     assert_eq!(
         read("/api/changes").await?["publications"][0]["sequence"],
         now

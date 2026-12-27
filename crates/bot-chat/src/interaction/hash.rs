@@ -53,24 +53,33 @@ fn check(bot: &Bot, text: &str) -> Reply {
     }
     let history = bot.knowledge.history();
     let mut shown = String::new();
-    let mut counts = [0_usize; 4];
+    let mut counts = [0_usize; 5];
+    let now = moment::now();
     for (at, sum) in found.iter().enumerate() {
-        let verdict = catalog.verify(sum, &history);
+        let verdict = catalog.verify(sum, &history, now);
         counts[rank(&verdict)] += 1;
         if at < SHOWN {
             let _ = writeln!(shown, "{}", describe(sum, &verdict));
         }
     }
     if found.len() > 1 {
-        let [official, former, different, unknown] = counts;
+        let [official, former, different, unknown, expired] = counts;
         let _ = write!(
             shown,
-            "\n{} hashes: {official} official, {former} replaced, {different} different, {unknown} unknown.",
+            "\n{} hashes: {official} official, {former} replaced, {different} different, {unknown} unknown",
             found.len()
         );
+        if expired > 0 {
+            let _ = write!(shown, ", {expired} not confirmed");
+        }
+        shown.push('.');
     }
     let date = moment::stamp(catalog.sequence());
-    let _ = write!(shown, "\nCompared with the signed catalog of {date}.");
+    let _ = write!(shown, "\nCompared with the signed catalog of {date}");
+    if catalog.is_expired(now) {
+        let _ = write!(shown, ", expired on {}", moment::stamp(catalog.expires()));
+    }
+    shown.push('.');
     Reply::public(shown)
 }
 
@@ -80,6 +89,7 @@ fn rank(verdict: &Verdict<'_>) -> usize {
         Verdict::Former { .. } => 1,
         Verdict::Different(_) => 2,
         Verdict::Unknown => 3,
+        Verdict::Expired(_) => 4,
     }
 }
 
@@ -95,6 +105,11 @@ fn describe(sum: &Sum, verdict: &Verdict<'_>) -> String {
                 link.unwrap_or(image.page())
             )
         }
+        Verdict::Expired(image) => format!(
+            "`{start}` NOT CONFIRMED: **{} {}** in a catalog past its date, which proves nothing.",
+            image.title(),
+            image.arch
+        ),
         Verdict::Former { title, sequence } => format!(
             "`{start}` OLD: **{title}**, replaced in the catalog of {}.",
             moment::day(*sequence)

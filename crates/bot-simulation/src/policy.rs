@@ -73,6 +73,7 @@ pub(crate) fn check(words: &[String]) -> Result<(), Refusal> {
                 reason,
             });
         }
+        let word = word.to_ascii_lowercase();
         if word.starts_with("http://") || word.starts_with("https://") {
             return Err(Refusal::Option {
                 option: "an address".to_owned(),

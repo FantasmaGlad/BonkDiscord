@@ -74,7 +74,14 @@ async fn refresh_catalog(
         return Ok(());
     }
     let first = seen.is_none();
-    if bot.take_catalog(read(bonk).await?)? || first {
+    let copy = read(bonk).await?;
+    let taken = bot.take_catalog(copy.text)?;
+    if copy.is_saved {
+        return Err(ReadError::new(
+            "the publication is not reached, and bonk reads its copy",
+        ));
+    }
+    if taken || first {
         *seen = tag;
     }
     Ok(())

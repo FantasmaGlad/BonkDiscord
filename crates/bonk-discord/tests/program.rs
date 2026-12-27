@@ -75,6 +75,14 @@ fn a_faulty_installation_fails_its_rehearsal() -> Checked {
     assert!(error(&key.run("check")?).contains("64 hexadecimal digits"));
     let machine = Host::prepare("machine", |config| config.replace("linux-laptop", "none"))?;
     assert!(error(&machine.run("check")?).contains("unknown machine: none"));
+    let site = Host::prepare("site", |config| {
+        config.replace("https://discord.bonk-os.app", "http://x")
+    })?;
+    assert!(error(&site.run("check")?).contains("not the root of an HTTPS site"));
+    let invite = Host::prepare("invite", |config| {
+        config.replace("owner =", "invite = \"https://example.org/\"\nowner =")
+    })?;
+    assert!(error(&invite.run("check")?).contains("not an invitation of Discord"));
     let runner = Host::prepare("runner", |config| config)?;
     fs::write(runner.folder.join("programs/bot-runner"), "not a program")?;
     assert!(!runner.run("check")?.status.success());

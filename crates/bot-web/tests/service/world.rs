@@ -2,16 +2,18 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use bot_chat::Bot;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use crate::support::{Fault, Service, service_with};
+use crate::support::{Fault, Service, bot, service_with};
 
 #[derive(Clone, Default)]
 pub struct World(Arc<Mutex<Inner>>);
@@ -20,8 +22,9 @@ pub struct World(Arc<Mutex<Inner>>);
 struct Inner {
     calls: Vec<(String, Value)>,
     github: Vec<(String, Value)>,
-    refused: Vec<String>,
-    gone: Vec<String>,
+    failing: Vec<(String, u16, u64)>,
+    slow: Option<Duration>,
+    address: String,
 }
 
 impl World {
@@ -31,13 +34,26 @@ impl World {
         let address = listener.local_addr()?;
         let router = Router::new().fallback(answer).with_state(world.clone());
         tokio::spawn(async move { axum::serve(listener, router).await });
-        let http = twilight_http::Client::builder()
-            .token("Bot token".to_owned())
-            .proxy(address.to_string(), true)
-            .ratelimiter(None)
-            .build();
-        let service = service_with(name, http, &format!("http://{address}/github")).await?;
+        world.with(|inner| inner.address = address.to_string());
+        let service = service_with(name, world.discord(), &world.github_address()).await?;
         Ok((world, service))
+    }
+
+    pub async fn restart(&self, name: &str, service: &Service) -> Result<Bot, Fault> {
+        service.bot.store.close();
+        bot(name, self.discord(), &self.github_address()).await
+    }
+
+    fn discord(&self) -> twilight_http::Client {
+        twilight_http::Client::builder()
+            .token("Bot token".to_owned())
+            .proxy(self.with(|inner| inner.address.clone()), true)
+            .ratelimiter(None)
+            .build()
+    }
+
+    fn github_address(&self) -> String {
+        self.with(|inner| format!("http://{}/github", inner.address))
     }
 
     fn with<T>(&self, act: impl FnOnce(&mut Inner) -> T) -> T {
@@ -51,12 +67,17 @@ impl World {
         });
     }
 
-    pub fn refuse(&self, call: &str) {
-        self.with(|inner| inner.refused.push(call.to_owned()));
+    pub fn fail(&self, call: &str, status: u16, code: u64) {
+        self.repair(call);
+        self.with(|inner| inner.failing.push((call.to_owned(), status, code)));
     }
 
-    pub fn lose(&self, call: &str) {
-        self.with(|inner| inner.gone.push(call.to_owned()));
+    pub fn repair(&self, call: &str) {
+        self.with(|inner| inner.failing.retain(|(known, _, _)| known != call));
+    }
+
+    pub fn slow_github(&self, delay: Duration) {
+        self.with(|inner| inner.slow = Some(delay));
     }
 
     pub fn take(&self) -> Vec<(String, Value)> {
@@ -71,8 +92,17 @@ impl World {
 async fn answer(State(world): State<World>, method: Method, uri: Uri, body: Bytes) -> Response {
     let path = uri.path().trim_start_matches("/api/v10");
     if let Some(path) = path.strip_prefix("/github/") {
+        if let Some(delay) = world.with(|inner| inner.slow) {
+            tokio::time::sleep(delay).await;
+        }
+        let page = uri.query().unwrap_or_default().split('&');
+        let page = page.filter_map(|part| part.strip_prefix("page=")).next();
+        let path = match page {
+            Some(page) if page != "1" => format!("{path}?page={page}"),
+            _ => path.to_owned(),
+        };
         let known = world.with(|inner| {
-            let found = inner.github.iter().find(|(known, _)| known == path);
+            let found = inner.github.iter().find(|(known, _)| *known == path);
             found.map(|(_, body)| body.clone())
         });
         return match known {
@@ -83,17 +113,15 @@ async fn answer(State(world): State<World>, method: Method, uri: Uri, body: Byte
     let call = format!("{method} {path}");
     let sent = serde_json::from_slice(&body)
         .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
-    let refused = world.with(|inner| {
+    let failure = world.with(|inner| {
         inner.calls.push((call.clone(), sent));
-        inner.refused.contains(&call)
+        let mut failing = inner.failing.iter();
+        failing.find(|(known, _, _)| *known == call).cloned()
     });
-    if world.with(|inner| inner.gone.contains(&call)) {
-        let error = json!({"code": 10007, "message": "Unknown Member"});
-        return (StatusCode::NOT_FOUND, axum::Json(error)).into_response();
-    }
-    if refused {
-        let error = json!({"code": 50013, "message": "Missing Permissions"});
-        return (StatusCode::FORBIDDEN, axum::Json(error)).into_response();
+    if let Some((_, status, code)) = failure {
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let error = json!({"code": code, "message": "refused"});
+        return (status, axum::Json(error)).into_response();
     }
     discord(&method, path)
 }

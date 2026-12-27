@@ -19,12 +19,14 @@ pub enum ChangeKind {
     Channel,
     Added,
     Removed,
+    Offered,
+    Withdrawn,
     LinkDown,
     LinkBack,
 }
 
 impl ChangeKind {
-    pub const ALL: [(Self, &'static str); 10] = [
+    pub const ALL: [(Self, &'static str); 12] = [
         (Self::SystemAdded, "New systems"),
         (Self::SystemRemoved, "Systems removed"),
         (Self::Version, "New versions"),
@@ -36,6 +38,8 @@ impl ChangeKind {
         (Self::Channel, "Support changed"),
         (Self::Added, "New images"),
         (Self::Removed, "Images removed"),
+        (Self::Offered, "Downloads added"),
+        (Self::Withdrawn, "Downloads withdrawn"),
         (Self::LinkDown, "Links that stopped answering"),
         (Self::LinkBack, "Links that answer again"),
     ];
@@ -68,6 +72,15 @@ pub struct Change {
     pub sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub former: Vec<String>,
+}
+
+fn hash(image: &Image) -> Option<String> {
+    image
+        .download
+        .as_ref()
+        .map(|download| download.sha256.clone())
 }
 
 impl Change {
@@ -84,8 +97,9 @@ impl Change {
             after: None,
             url: download.map(|download| download.url.clone()),
             file: image.file_name(),
-            sha256: download.map(|download| download.sha256.clone()),
+            sha256: hash(image),
             was_sha256: None,
+            former: Vec::new(),
         }
     }
 
@@ -103,6 +117,7 @@ impl Change {
             file: None,
             sha256: None,
             was_sha256: None,
+            former: Vec::new(),
         }
     }
 
@@ -113,7 +128,7 @@ impl Change {
     }
 
     fn instead_of(mut self, image: &Image) -> Self {
-        self.was_sha256 = image.download.as_ref().map(|d| d.sha256.clone());
+        self.was_sha256 = hash(image).filter(|was| Some(was) != self.sha256.as_ref());
         self
     }
 
@@ -123,7 +138,7 @@ impl Change {
             (ChangeKind::Version, Some(before), Some(after)) => {
                 format!("{} {arch}", self.title.replacen(after, before, 1))
             }
-            _ => format!("{} {arch}", self.title),
+            _ => format!("{} {arch}", self.title).trim_end().to_owned(),
         }
     }
 }
@@ -137,13 +152,16 @@ pub struct Publication {
 #[must_use]
 pub fn changes(old: &Catalog, new: &Catalog) -> Vec<Change> {
     let before: HashMap<&str, &Image> = old.images().iter().map(|i| (i.id.as_str(), i)).collect();
+    let after: HashSet<&str> = new.images().iter().map(|i| i.id.as_str()).collect();
     let mut found = systems(old, new);
     let mut replaced: HashSet<&str> = HashSet::new();
     for image in new.images() {
         match before.get(image.id.as_str()) {
             Some(was) => found.extend(evolution(was, image)),
             None if old.families().iter().any(|f| f.id == image.family) => {
-                let (change, was) = arrival(old, image);
+                let (change, was) = arrival(old, image, |was| {
+                    after.contains(was.id.as_str()) || replaced.contains(was.id.as_str())
+                });
                 replaced.extend(was);
                 found.push(change);
             }
@@ -155,15 +173,21 @@ pub fn changes(old: &Catalog, new: &Catalog) -> Vec<Change> {
     found
 }
 
+fn missing(from: &Catalog, to: &Catalog, kind: ChangeKind) -> Vec<Change> {
+    let known: HashSet<&str> = to.families().iter().map(|f| f.id.as_str()).collect();
+    let gone = from.families().iter();
+    gone.filter(|family| !known.contains(family.id.as_str()))
+        .map(|family| Change::of_system(kind, &family.id, &family.name))
+        .collect()
+}
+
 fn systems(old: &Catalog, new: &Catalog) -> Vec<Change> {
-    let missing = |from: &Catalog, to: &Catalog, kind| {
-        let known: HashSet<String> = to.families().iter().map(|f| f.id.clone()).collect();
-        let gone = from.families().iter().filter(|f| !known.contains(&f.id));
-        gone.map(|f| Change::of_system(kind, &f.id, &f.name))
-            .collect::<Vec<_>>()
-    };
-    let mut found = missing(new, old, ChangeKind::SystemAdded);
-    found.extend(missing(old, new, ChangeKind::SystemRemoved));
+    let mut found = missing(old, new, ChangeKind::SystemRemoved);
+    for change in &mut found {
+        let own = old.images().iter().filter(|i| i.family == change.family);
+        change.former = own.filter_map(hash).collect();
+    }
+    found.extend(missing(new, old, ChangeKind::SystemAdded));
     found
 }
 
@@ -186,6 +210,8 @@ fn evolution(was: &Image, is: &Image) -> Vec<Change> {
         (Some((old, _)), Some((new, _))) if old != new => {
             Some(Change::of_image(ChangeKind::Address, is).from(&old, &new))
         }
+        (Some(_), None) => Some(Change::of_image(ChangeKind::Withdrawn, is)),
+        (None, Some(_)) => Some(Change::of_image(ChangeKind::Offered, is)),
         _ => None,
     };
     found.extend(content.map(|change| change.instead_of(was)));
@@ -201,16 +227,25 @@ fn evolution(was: &Image, is: &Image) -> Vec<Change> {
     found
 }
 
-fn arrival<'a>(old: &'a Catalog, image: &Image) -> (Change, Option<&'a str>) {
-    let mut slot = old.images().iter().filter(|was| was.slot() == image.slot());
-    let latest = slot.next();
-    let known = latest.is_some_and(|was| was.version == image.version)
-        || slot.any(|was| was.version == image.version);
+fn arrival<'a>(
+    old: &'a Catalog,
+    image: &Image,
+    stays: impl Fn(&Image) -> bool,
+) -> (Change, Option<&'a str>) {
+    let slot = old.images().iter().filter(|was| was.slot() == image.slot());
+    let slot: Vec<&Image> = slot.collect();
+    let known = slot.iter().any(|was| was.version == image.version);
+    let left = slot.iter().filter(|was| !stays(was));
+    let left = left.max_by_key(|was| &was.released);
+    let latest = left.or_else(|| slot.iter().max_by_key(|was| &was.released));
     match latest {
-        Some(was) if !known && image.is_supported() => {
+        Some(was) if !known && image.is_supported() && image.released >= was.released => {
             let change = Change::of_image(ChangeKind::Version, image);
-            let change = change.from(&was.version, &image.version).instead_of(was);
-            (change, Some(&was.id))
+            let change = change.from(&was.version, &image.version);
+            match left {
+                Some(_) => (change.instead_of(was), Some(&was.id)),
+                None => (change, None),
+            }
         }
         _ => (Change::of_image(ChangeKind::Added, image), None),
     }

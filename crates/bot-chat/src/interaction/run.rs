@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use bot_simulation::{Outcome, Script, SimulatorError};
@@ -46,7 +45,7 @@ pub(crate) async fn run(bot: &Bot, author: u64, machine: Option<&str>, source: &
         Err(refusal) => return Reply::private(refusal.to_string()),
     };
     let machine = machine.unwrap_or(&bot.settings.default_machine);
-    if !bot.simulator.is_cached(Some(machine), &script)
+    if !bot.simulator.is_cached(machine, &script)
         && let Some(refusal) = bot.refusal(author)
     {
         return refusal;
@@ -56,7 +55,7 @@ pub(crate) async fn run(bot: &Bot, author: u64, machine: Option<&str>, source: &
         .machines()
         .find(machine)
         .map_or(machine, |machine| machine.title.as_str());
-    let reply = match bot.simulator.run(Some(machine), &script).await {
+    let reply = match bot.simulator.run(machine, &script).await {
         Ok(outcome) => show(bot, title, &outcome),
         Err(SimulatorError::TimedOut(outcome)) => show(bot, title, &outcome),
         Err(SimulatorError::Busy) => {
@@ -71,22 +70,10 @@ pub(crate) async fn run(bot: &Bot, author: u64, machine: Option<&str>, source: &
 }
 
 fn show(bot: &Bot, title: &str, outcome: &Outcome) -> Reply {
-    let mut transcript = String::new();
-    let mut code = None;
-    for (command, step) in &outcome.steps {
-        let _ = writeln!(transcript, "$ {command}\n{}", step.output.trim_end());
-        if step.truncated {
-            transcript.push_str("[output cut]\n");
-        }
-        code = step.code;
-    }
-    let mut end = match code {
-        _ if outcome.timed_out => "Stopped at the time limit.".to_owned(),
-        Some(code) => format!("Exit code {code}."),
-        None => "Stopped by a resource limit.".to_owned(),
-    };
+    let transcript = outcome.transcript();
+    let mut end = outcome.end();
     if transcript.contains("[E5005]") {
-        let _ = write!(end, " {DRY_RUN}");
+        end = format!("{end} {DRY_RUN}");
     }
     let shown = text::cut(&transcript, SHOWN);
     let cut = shown.len() < transcript.trim_end().len();

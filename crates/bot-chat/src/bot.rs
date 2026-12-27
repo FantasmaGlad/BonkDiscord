@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
-use bot_catalog::{Catalog, Publication};
+use bot_catalog::{Catalog, History, Publication};
 use bot_github::Release;
 use bot_knowledge::{Codes, Examples, Reference, Setup};
 use bot_simulation::Simulator;
@@ -18,10 +18,10 @@ use twilight_model::id::marker::ChannelMarker;
 
 use crate::health::Checks;
 use crate::limiter::Limiter;
-use crate::publication::History;
 use crate::reply::{LIMIT, Reply};
 use crate::settings::Settings;
 use crate::text;
+use crate::work::Work;
 
 pub struct Knowledge {
     pub version: String,
@@ -30,7 +30,7 @@ pub struct Knowledge {
     pub setup: Setup,
     pub examples: Examples,
     catalog: RwLock<Arc<Catalog>>,
-    history: RwLock<History>,
+    history: RwLock<Arc<History>>,
     release: RwLock<Option<Arc<Release>>>,
 }
 
@@ -65,7 +65,7 @@ impl Knowledge {
     }
 
     #[must_use]
-    pub fn history(&self) -> History {
+    pub fn history(&self) -> Arc<History> {
         Arc::clone(&self.history.read().unwrap_or_else(PoisonError::into_inner))
     }
 
@@ -103,11 +103,14 @@ pub struct Bot {
     pub store: Store,
     pub checks: Checks,
     pub catalog_due: Notify,
+    pub work: Work,
     pub(crate) http: Client,
     pub(crate) github: bot_github::Client,
-    pub(crate) members: Limiter,
+    pub members: Limiter,
     pub(crate) lookups: Limiter,
+    pub(crate) mentions: Limiter,
     pub(crate) forum: tokio::sync::Mutex<()>,
+    pub(crate) announcing: tokio::sync::Mutex<()>,
     connected: AtomicBool,
     greeted: Notify,
 }
@@ -124,9 +127,12 @@ impl Bot {
             http: parts.http,
             checks: Checks::default(),
             catalog_due: Notify::new(),
+            work: Work::default(),
             members: Limiter::new(5, Duration::from_secs(6)),
             lookups: Limiter::new(15, Duration::from_secs(150)),
+            mentions: Limiter::new(5, Duration::from_secs(6)),
             forum: tokio::sync::Mutex::new(()),
+            announcing: tokio::sync::Mutex::new(()),
             connected: AtomicBool::new(false),
             greeted: Notify::new(),
         }
@@ -151,12 +157,12 @@ impl Bot {
                 .is_ok()
     }
 
-    pub async fn register_commands(&self) -> Result<(), twilight_http::Error> {
+    pub async fn register_commands(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let commands = crate::commands(
             self.simulator.machines(),
             &self.knowledge.setup,
             &self.settings.repositories,
-        );
+        )?;
         self.http
             .interaction(self.settings.application)
             .set_guild_commands(self.settings.guild, &commands)
@@ -177,7 +183,7 @@ impl Bot {
         self.post(self.settings.channels.bot_log, line).await;
     }
 
-    pub(crate) async fn post(&self, channel: Id<ChannelMarker>, line: &str) {
+    pub(crate) async fn post(&self, channel: Id<ChannelMarker>, line: &str) -> bool {
         let sent = self
             .http
             .create_message(channel)
@@ -185,8 +191,9 @@ impl Bot {
             .flags(MessageFlags::SUPPRESS_EMBEDS)
             .allowed_mentions(Some(&AllowedMentions::default()))
             .await;
-        if let Err(error) = sent {
+        if let Err(error) = &sent {
             tracing::error!(%channel, %error, "a message is not sent");
         }
+        sent.is_ok()
     }
 }

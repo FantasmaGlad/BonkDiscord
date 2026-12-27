@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -26,6 +26,37 @@ pub struct Outcome {
     pub timed_out: bool,
 }
 
+impl Outcome {
+    #[must_use]
+    pub fn works(&self) -> bool {
+        !self.timed_out && self.steps.iter().all(|(_, step)| step.code == Some(0))
+    }
+
+    #[must_use]
+    pub fn transcript(&self) -> String {
+        let mut shown = String::new();
+        for (command, step) in &self.steps {
+            let _ = writeln!(shown, "$ {command}\n{}", step.output.trim_end());
+        }
+        shown
+    }
+
+    #[must_use]
+    pub fn end(&self) -> String {
+        match self.steps.last() {
+            _ if self.timed_out => "Stopped at the time limit.".to_owned(),
+            Some((_, step)) if step.truncated => "Stopped at the output limit.".to_owned(),
+            Some((
+                _,
+                Step {
+                    code: Some(code), ..
+                },
+            )) => format!("Exit code {code}."),
+            _ => "Stopped by a resource limit.".to_owned(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum SimulatorError {
     Busy,
@@ -47,7 +78,7 @@ impl fmt::Display for SimulatorError {
 
 impl std::error::Error for SimulatorError {}
 
-type Key = (Option<String>, Script);
+type Key = (String, Script);
 
 pub struct Simulator {
     machines: Machines,
@@ -80,19 +111,19 @@ impl Simulator {
     }
 
     #[must_use]
-    pub fn is_cached(&self, machine: Option<&str>, script: &Script) -> bool {
+    pub fn is_cached(&self, machine: &str, script: &Script) -> bool {
         self.cache
-            .ready(&(machine.map(str::to_owned), script.clone()))
+            .ready(&(machine.to_owned(), script.clone()))
             .is_some()
     }
 
     pub async fn run(
         &self,
-        machine: Option<&str>,
+        machine: &str,
         script: &Script,
     ) -> Result<Arc<Outcome>, SimulatorError> {
         let machine = self.named(machine)?;
-        let key = (machine.map(|m| m.id.clone()), script.clone());
+        let key = (machine.id.clone(), script.clone());
         let cell = self.cache.cell(&key);
         cell.get_or_try_init(|| self.execute(machine, script))
             .await
@@ -101,23 +132,20 @@ impl Simulator {
 
     pub async fn probe(
         &self,
-        machine: Option<&str>,
+        machine: &str,
         script: &Script,
     ) -> Result<Arc<Outcome>, SimulatorError> {
         self.execute(self.named(machine)?, script).await
     }
 
-    fn named(&self, machine: Option<&str>) -> Result<Option<&Machine>, SimulatorError> {
-        let find = |id: &str| {
-            let found = self.machines.find(id);
-            found.ok_or_else(|| SimulatorError::UnknownMachine(id.to_owned()))
-        };
-        machine.map(find).transpose()
+    fn named(&self, id: &str) -> Result<&Machine, SimulatorError> {
+        let found = self.machines.find(id);
+        found.ok_or_else(|| SimulatorError::UnknownMachine(id.to_owned()))
     }
 
     async fn execute(
         &self,
-        machine: Option<&Machine>,
+        machine: &Machine,
         script: &Script,
     ) -> Result<Arc<Outcome>, SimulatorError> {
         let _waiting = self.queue.try_acquire().map_err(|_| SimulatorError::Busy)?;

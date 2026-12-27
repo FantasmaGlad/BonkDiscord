@@ -13,6 +13,7 @@ use crate::{Post, Recorded, State, TopicId};
 pub(crate) const KEPT_PUBLICATIONS: u64 = 24 * 400;
 pub(crate) const KEPT_INCIDENTS: u64 = 24 * 400;
 pub(crate) const TIDIED: &str = "tidied";
+const FORGET_TOLD: &str = "DELETE FROM told WHERE member NOT IN (SELECT member FROM follows)";
 pub(crate) const SCHEMA: &str = include_str!("schema.sql");
 
 pub(crate) enum Write {
@@ -41,6 +42,7 @@ pub(crate) enum CatalogWrite {
 pub(crate) enum FollowWrite {
     Start(Follow),
     Stop { member: u64, system: Option<String> },
+    Told { member: u64, sequence: u64 },
 }
 
 pub(crate) fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> {
@@ -55,11 +57,17 @@ pub(crate) fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> 
     }
     let oldest = hour.saturating_sub(KEPT_INCIDENTS) * 60;
     connection.execute("DELETE FROM incidents WHERE ended < ?1", [oldest])?;
+    let oldest = hour.saturating_sub(KEPT_PUBLICATIONS) * 3600;
+    connection.execute(
+        "DELETE FROM announced WHERE release GLOB 'catalog [0-9]*' AND CAST(substr(release, 9) AS INTEGER) < ?1",
+        [oldest],
+    )?;
+    connection.execute(FORGET_TOLD, [])?;
     Ok(())
 }
 
 pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State> {
-    connection.execute_batch(include_str!("totals.sql"))?;
+    connection.execute_batch(include_str!("takeover.sql"))?;
     prune(connection, hour)?;
     let follows = connection
         .prepare("SELECT member, system, arch FROM follows")?
@@ -87,7 +95,8 @@ pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State
         announced: announced(connection)?,
         publications,
         follows,
-        health: health(connection)?,
+        told: told(connection)?,
+        health: health(connection, hour)?,
         tidied: mark(connection, TIDIED)?,
     })
 }
@@ -141,7 +150,14 @@ fn announced(connection: &Connection) -> rusqlite::Result<HashSet<String>> {
         .collect()
 }
 
-fn health(connection: &Connection) -> rusqlite::Result<Health> {
+fn told(connection: &Connection) -> rusqlite::Result<HashMap<u64, u64>> {
+    connection
+        .prepare("SELECT member, sequence FROM told")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
+fn health(connection: &Connection, hour: u64) -> rusqlite::Result<Health> {
     let incidents = connection
         .prepare("SELECT component, started, ended FROM incidents ORDER BY started")?
         .query_map([], |row| {
@@ -162,7 +178,7 @@ fn health(connection: &Connection) -> rusqlite::Result<Health> {
         .collect::<Result<_, _>>()?;
     Ok(Health {
         first: mark(connection, "first")?,
-        last: mark(connection, "last")?,
+        last: mark(connection, "last")?.filter(|last| *last < (hour + 1) * 60),
         minutes,
         latency,
         incidents,
@@ -291,10 +307,19 @@ fn follow(to: &Transaction<'_>, write: &FollowWrite) -> Applied {
                 new.arch.as_deref().unwrap_or_default()
             ],
         ),
-        FollowWrite::Stop { member, system } => run(
+        FollowWrite::Stop { member, system } => {
+            run(
+                to,
+                "DELETE FROM follows WHERE member = ?1 AND (?2 IS NULL OR system = ?2)",
+                params![member, system],
+            )?;
+            run(to, FORGET_TOLD, params![])
+        }
+        FollowWrite::Told { member, sequence } => run(
             to,
-            "DELETE FROM follows WHERE member = ?1 AND (?2 IS NULL OR system = ?2)",
-            params![member, system],
+            "INSERT INTO told SELECT ?1, ?2 WHERE ?1 IN (SELECT member FROM follows)
+                ON CONFLICT DO UPDATE SET sequence = excluded.sequence",
+            params![member, sequence],
         ),
     }
 }

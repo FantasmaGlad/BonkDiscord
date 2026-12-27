@@ -97,7 +97,7 @@ async fn a_merged_pull_request_reaches_the_feed() -> Result<(), Fault> {
     let mut pull = issue("Read UDF", "closed");
     pull["merged"] = json!(true);
     let merged = event("closed", "pull_request", &pull)?;
-    service.bot.github_event(merged).await;
+    service.bot.github_event(merged.clone()).await;
     let calls = world.take();
     assert_eq!(calls[0].0, "POST /channels/2/messages");
     assert!(
@@ -105,6 +105,47 @@ async fn a_merged_pull_request_reaches_the_feed() -> Result<(), Fault> {
             .as_str()
             .is_some_and(|c| c.contains("is merged"))
     );
+    let labeled = event("labeled", "pull_request", &pull)?;
+    for again in [merged, labeled] {
+        service.bot.github_event(again).await;
+    }
+    assert!(world.names().is_empty(), "told once");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failing_repository_and_a_removed_post_stop_nothing() -> Result<(), Fault> {
+    let (world, service) = World::open("removed").await?;
+    let bot = &service.bot;
+    let full: Vec<Value> = (1..=100)
+        .map(|number| {
+            let mut robot = issue("Update", "open");
+            robot["number"] = json!(number);
+            robot["user"]["type"] = json!("Bot");
+            robot
+        })
+        .collect();
+    world.github(OPEN, json!(full));
+    world.github(
+        &format!("{OPEN}?page=2"),
+        json!([issue("Keep awake", "open")]),
+    );
+    bot.sync_forum().await;
+    assert_eq!(bot.store.posts().len(), 1, "read on the second page");
+    world.fail("PATCH /channels/77", 404, 10_003);
+    world.github(
+        &format!("{OPEN}?page=2"),
+        json!([issue("Keep it awake", "open")]),
+    );
+    bot.sync_forum().await;
+    assert!(bot.store.posts().is_empty(), "removed by a moderator");
+    let mut foreign = event("opened", "issue", &issue("Hello", "open"))?;
+    if let Event::Topic(topic) = &mut foreign {
+        topic.key.repository = "elsewhere".to_owned();
+    }
+    world.take();
+    bot.github_event(foreign).await;
+    assert!(world.names().is_empty(), "another repository");
     Ok(())
 }
 
@@ -118,13 +159,23 @@ async fn a_release_is_announced_once_and_never_the_one_already_there() -> Result
     let (world, service) = World::open("release").await?;
     let bot = &service.bot;
     world.github(LATEST, release("v1.0.0"));
+    bot.store.announced("catalog 1");
     bot.refresh_release().await;
     assert!(world.names().is_empty(), "the release of the first start");
     let answer = service.interact(&command(1, "release", &[])).await?;
     assert!(text(&answer).contains("Faster.") && !text(&answer).contains("SHA256SUMS"));
 
-    let body = json!({"action": "published", "repository": {"name": "Bonk"}, "release": release("v1.1.0")});
-    let published = Event::parse("release", body.to_string().as_bytes())?;
+    let publish = |release: Value| {
+        let body =
+            json!({"action": "published", "repository": {"name": "Bonk"}, "release": release});
+        Event::parse("release", body.to_string().as_bytes())
+    };
+    let published = publish(release("v1.1.0"))?;
+    world.github(LATEST, release("v1.1.0"));
+    world.fail("POST /channels/1/messages", 500, 0);
+    bot.github_event(published.clone()).await;
+    world.repair("POST /channels/1/messages");
+    world.take();
     bot.github_event(published.clone()).await;
     let calls = world.take();
     assert_eq!(calls[0].0, "POST /channels/1/messages");
@@ -133,8 +184,25 @@ async fn a_release_is_announced_once_and_never_the_one_already_there() -> Result
         json!({"parse": [], "roles": ["7"]})
     );
     bot.github_event(published).await;
-    world.github(LATEST, release("v1.1.0"));
     bot.refresh_release().await;
     assert!(world.names().is_empty(), "announced twice");
+
+    let mut early = release("v2.0.0-rc.1");
+    early["prerelease"] = json!(true);
+    for other in [release("v1.0.1"), early] {
+        bot.github_event(publish(other)?).await;
+        assert_eq!(
+            world.names(),
+            ["POST /channels/2/messages"],
+            "the feed only"
+        );
+    }
+    world.github(LATEST, json!({"message": "error"}));
+    let mut early = release("v2.0.0-rc.2");
+    early["prerelease"] = json!(true);
+    bot.github_event(publish(early)?).await;
+    assert_eq!(world.names().len(), 1, "GitHub has no say in it");
+    let known = bot.knowledge.release().ok_or("no release")?;
+    assert_eq!(known.tag_name, "v1.1.0");
     Ok(())
 }

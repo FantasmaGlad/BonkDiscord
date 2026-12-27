@@ -29,13 +29,14 @@ fn everything_comes_back_after_a_restart() -> Checked {
         digest: -3,
     };
     let store = Store::open(&path, 1000)?;
-    assert!(!store.has_announced());
+    assert!(!store.has_announced("Bonk "));
     store.count("run", 1000);
     store.count("run", 1000);
     store.count("explain", 999);
     store.save_post(&topic, post);
-    assert!(store.announce_once("Bonk v1.0.0"));
-    assert!(!store.announce_once("Bonk v1.0.0"));
+    store.announced("catalog 9");
+    assert!(!store.has_announced("Bonk "), "a catalog is no release");
+    store.announced("Bonk v1.0.0");
     store.close();
 
     let store = Store::open(&path, 1000)?;
@@ -43,7 +44,7 @@ fn everything_comes_back_after_a_restart() -> Checked {
     assert_eq!((day[23], day[22], day[0]), (2, 1, 0));
     assert_eq!(store.usage().all_time(), 3);
     assert_eq!(store.post(&topic), Some(post));
-    assert!(!store.announce_once("Bonk v1.0.0"));
+    assert!(store.is_announced("Bonk v1.0.0") && store.has_announced("Bonk "));
     store.forget_post(&topic);
     assert!(store.posts().is_empty());
     Ok(())
@@ -96,12 +97,22 @@ fn follows_belong_to_their_member_and_go_with_them() -> Checked {
     store.follow(&follow(1, "debian", Some("aarch64")));
     store.follow(&follow(1, "fedora", None));
     store.follow(&follow(2, "debian", None));
+    store.mark_told(1, 9);
+    store.mark_told(3, 9);
     assert_eq!(store.unfollow(1, Some("fedora")), 1);
     store.close();
     let store = Store::open(&path, 1)?;
     assert_eq!(store.followed_by(1), [follow(1, "debian", Some("aarch64"))]);
+    assert_eq!((store.told(1), store.told(2), store.told(3)), (9, 0, 0));
     assert_eq!(store.unfollow(1, None), 1);
+    assert_eq!(store.told(1), 0);
     store.close();
+    let kept: u64 = rusqlite::Connection::open(&path)?.query_row(
+        "SELECT COUNT(*) FROM told WHERE member <> 2",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(kept, 0, "nothing stays of a member who left");
     assert_eq!(
         Store::open(&path, 1)?.follows(),
         [follow(2, "debian", None)]
@@ -153,6 +164,11 @@ fn a_database_of_the_first_release_gains_its_tables_and_stays_readable_by_it() -
          CREATE TABLE posts (repository TEXT NOT NULL, number INTEGER NOT NULL, thread INTEGER NOT NULL,
             digest INTEGER NOT NULL, PRIMARY KEY (repository, number)) STRICT, WITHOUT ROWID;
          CREATE TABLE announced (release TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+         CREATE TABLE follows (member INTEGER NOT NULL, system TEXT NOT NULL, arch TEXT NOT NULL,
+            PRIMARY KEY (member, system, arch)) STRICT, WITHOUT ROWID;
+         CREATE TABLE publications (sequence INTEGER PRIMARY KEY, hour INTEGER NOT NULL, changes TEXT NOT NULL) STRICT;
+         INSERT INTO follows VALUES (5, 'debian', '');
+         INSERT INTO publications VALUES (3500000, 990, '[]');
          INSERT INTO usage VALUES (1000, 'run', 3);
          PRAGMA user_version = 1;",
     )?;
@@ -160,6 +176,7 @@ fn a_database_of_the_first_release_gains_its_tables_and_stays_readable_by_it() -
     let store = Store::open(&path, 1000)?;
     assert_eq!(store.usage().all_time(), 3);
     assert_eq!(store.usage().since(), Some(1000));
+    assert_eq!(store.told(5), 3_500_000, "never told twice");
     store.count("run", 1001);
     store.close();
     let store = Store::open(&path, 1001)?;
@@ -231,13 +248,21 @@ fn a_minute_counts_once_and_old_records_leave() -> Checked {
         started: 60_000,
         ended: Some(60_001),
     });
+    store.announced("catalog 3600000");
+    store.announced("Bonk v1.0.0");
     assert!(store.is_untidy(60_000));
     store.tidy(60_000);
     assert!(!store.is_untidy(60_001) && store.is_untidy(60_000 + 1440));
     store.tidy(60_000 + 60 * 24 * 401);
     assert!(store.health().incidents().is_empty());
+    assert!(!store.is_announced("catalog 3600000") && store.is_announced("Bonk v1.0.0"));
     store.close();
     let store = Store::open(&path, 1000)?;
-    assert!(store.health().incidents().is_empty() && !store.is_untidy(60_002));
+    assert!(store.health().incidents().is_empty());
+    assert!(!store.is_announced("catalog 3600000") && store.is_announced("Bonk v1.0.0"));
+    assert!(
+        store.is_untidy(60_002),
+        "a clock that went back is no reason to wait"
+    );
     Ok(())
 }

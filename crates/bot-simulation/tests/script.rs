@@ -63,6 +63,10 @@ fn what_cannot_be_simulated_says_why() {
         "list --fixture=/etc/passwd",
         "list --fixture x",
         "write a --image debian",
+        "list --catalog-url x",
+        "list --proxy=x",
+        "list --log-file x",
+        "write a HTTP://example.org/a.iso",
         "write a https://example.org/a.iso",
     ] {
         assert!(matches!(lines(text), Err(Refusal::Option { .. })), "{text}");

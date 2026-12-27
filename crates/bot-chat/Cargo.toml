@@ -18,6 +18,7 @@ bot-simulation.workspace = true
 bot-store.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 time = "0.3.55"
 tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
 tracing = "0.1.45"

@@ -27,7 +27,9 @@ pub(crate) async fn receive(
     match Event::parse(text("x-github-event"), &body) {
         Ok(event) => {
             let bot = Arc::clone(&site.bot);
-            tokio::spawn(async move { bot.github_event(event).await });
+            site.bot
+                .work
+                .start(async move { bot.github_event(event).await });
             StatusCode::ACCEPTED
         }
         Err(error) => {

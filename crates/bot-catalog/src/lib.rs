@@ -4,6 +4,7 @@
 mod catalog;
 mod change;
 mod choice;
+mod history;
 mod image;
 mod query;
 mod source;
@@ -12,7 +13,8 @@ mod sums;
 pub use catalog::{Catalog, Family};
 pub use change::{Change, ChangeKind, Publication, changes};
 pub use choice::Wish;
+pub use history::History;
 pub use image::{Download, Image};
 pub use query::{Field, Query};
-pub use source::{SOURCE, published, read};
+pub use source::{Copy, SOURCE, published, read};
 pub use sums::{Sum, Verdict, sums};

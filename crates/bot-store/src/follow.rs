@@ -32,12 +32,28 @@ impl Store {
         }
     }
 
+    #[must_use]
+    pub fn told(&self, member: u64) -> u64 {
+        self.state().told.get(&member).copied().unwrap_or_default()
+    }
+
+    pub fn mark_told(&self, member: u64, sequence: u64) {
+        let mut state = self.state();
+        if state.follows.iter().any(|known| known.member == member) {
+            state.told.insert(member, sequence);
+            self.write(Write::Follow(FollowWrite::Told { member, sequence }));
+        }
+    }
+
     pub fn unfollow(&self, member: u64, system: Option<&str>) -> usize {
         let mut state = self.state();
         let before = state.follows.len();
         state.follows.retain(|known| {
             known.member != member || system.is_some_and(|system| known.system != system)
         });
+        if state.follows.iter().all(|known| known.member != member) {
+            state.told.remove(&member);
+        }
         self.write(Write::Follow(FollowWrite::Stop {
             member,
             system: system.map(str::to_owned),

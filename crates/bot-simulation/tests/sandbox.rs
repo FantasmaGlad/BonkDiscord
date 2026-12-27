@@ -43,7 +43,7 @@ async fn run(
     machine: &str,
     text: &str,
 ) -> Result<(String, Option<i32>), Box<dyn Error>> {
-    let outcome = simulator.run(Some(machine), &Script::parse(text)?).await?;
+    let outcome = simulator.run(machine, &Script::parse(text)?).await?;
     Ok(last(&outcome))
 }
 
@@ -73,7 +73,7 @@ async fn an_image_is_written_and_read_back() -> Checked {
     let simulator = simulator("write")?;
     let script = "```sh\n$ bonk write --simulate key.img linux.iso --yes\n$ bonk verify --simulate key.img linux.iso\n```";
     let outcome = simulator
-        .run(Some("linux-laptop"), &Script::parse(script)?)
+        .run("linux-laptop", &Script::parse(script)?)
         .await?;
     assert_eq!(outcome.steps.len(), 2);
     assert!(outcome.steps[0].1.output.contains("Verification: passed"));
@@ -108,7 +108,7 @@ async fn the_sandbox_holds_nothing_of_the_host() -> Checked {
         assert_ne!(code, Some(0), "{path}: {output}");
     }
     let script = Script::parse("write --simulate /work/linux.iso notes.txt --mode raw --yes")?;
-    let outcome = simulator.run(Some("linux-laptop"), &script).await?;
+    let outcome = simulator.run("linux-laptop", &script).await?;
     assert_ne!(last(&outcome).1, Some(0));
     Ok(())
 }
@@ -116,9 +116,7 @@ async fn the_sandbox_holds_nothing_of_the_host() -> Checked {
 #[tokio::test]
 async fn an_unknown_machine_is_refused() -> Checked {
     let simulator = simulator("unknown")?;
-    let result = simulator
-        .run(Some("../secret"), &Script::parse("list")?)
-        .await;
+    let result = simulator.run("../secret", &Script::parse("list")?).await;
     assert!(matches!(result, Err(SimulatorError::UnknownMachine(_))));
     Ok(())
 }
@@ -127,8 +125,8 @@ async fn an_unknown_machine_is_refused() -> Checked {
 async fn a_repeated_script_runs_once() -> Checked {
     let simulator = simulator("cache")?;
     let script = Script::parse("list")?;
-    assert!(!simulator.is_cached(Some("linux-laptop"), &script));
-    simulator.run(Some("linux-laptop"), &script).await?;
-    assert!(simulator.is_cached(Some("linux-laptop"), &script));
+    assert!(!simulator.is_cached("linux-laptop", &script));
+    simulator.run("linux-laptop", &script).await?;
+    assert!(simulator.is_cached("linux-laptop", &script));
     Ok(())
 }

@@ -30,6 +30,24 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn check(&self) -> Result<(), String> {
+        let is_address = |text: &str| {
+            text.starts_with("https://") && text.chars().all(|c| c.is_ascii_graphic() && c != '"')
+        };
+        if !is_address(&self.site) || self.site.ends_with('/') {
+            return Err(format!(
+                "site: {} is not the root of an HTTPS site",
+                self.site
+            ));
+        }
+        match &self.invite {
+            Some(link) if !link.starts_with("https://discord.gg/") || !is_address(link) => {
+                Err(format!("invite: {link} is not an invitation of Discord"))
+            }
+            _ => Ok(()),
+        }
+    }
+
     #[must_use]
     pub fn install_link(&self) -> Option<String> {
         let application = self.application;

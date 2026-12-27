@@ -72,6 +72,7 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     if !server.is_finished() {
         let _ = tokio::time::timeout(FAREWELL, server).await;
     }
+    bot.work.finish(FAREWELL).await;
     bot.store.close();
     end
 }

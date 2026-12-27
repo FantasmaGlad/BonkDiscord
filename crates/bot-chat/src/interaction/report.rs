@@ -27,8 +27,10 @@ pub(super) async fn read(bot: &Bot, author: u64, data: &CommandData) -> Reply {
 
 fn summarize(bot: &Bot, report: &Report) -> Reply {
     let mut shown = format!("**bonk {}** on {}\n", report.version, report.system);
-    if report.version != bot.knowledge.version {
-        let _ = writeln!(shown, "The latest release is {}.", bot.knowledge.version);
+    let latest = bot.knowledge.release();
+    let latest = latest.as_ref().map(|r| r.tag_name.trim_start_matches('v'));
+    if let Some(latest) = latest.filter(|latest| *latest != report.version) {
+        let _ = writeln!(shown, "The latest release is {latest}.");
     }
     let mut table = String::new();
     for disk in &report.disks {

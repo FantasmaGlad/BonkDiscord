@@ -16,7 +16,7 @@ pub(crate) fn describe(release: &Release) -> String {
     let title = release.name.as_deref().unwrap_or(&release.tag_name);
     let body = release.body.as_deref().unwrap_or_default();
     let notes = body.split(TECHNICAL).next().unwrap_or_default().trim();
-    format!("**{title}**\n{}", text::cut(notes, NOTES))
+    format!("**{}**\n{}", text::plain(title), text::notes(notes, NOTES))
 }
 
 impl Bot {
@@ -24,15 +24,16 @@ impl Bot {
         let product = self.settings.product.clone();
         match self.github.latest_release(&product).await {
             Ok(release) => {
-                let first = !self.store.has_announced();
+                let known = self.store.has_announced(&key(&product, ""));
                 self.checks
                     .note(Component::GitHub, true, moment::now() / 60);
-                self.knowledge.set_release(release.clone());
-                if first {
-                    let _ = self.store.announce_once(&key(&product, &release));
+                let name = key(&product, &release.tag_name);
+                if known {
+                    self.announce(&name, &release).await;
                 } else {
-                    self.announce(&product, &release).await;
+                    self.store.announced(&name);
                 }
+                self.knowledge.set_release(release);
                 true
             }
             Err(error) => {
@@ -46,19 +47,34 @@ impl Bot {
 
     pub(crate) async fn released(&self, repository: &str, release: Release) {
         if repository == self.settings.product && !release.prerelease {
-            self.knowledge.set_release(release.clone());
-            self.announce(repository, &release).await;
-        } else if self.store.announce_once(&key(repository, &release)) {
-            let line = format!(
-                "**{repository} {}** is released: <{}>",
-                release.tag_name, release.html_url
-            );
-            self.post(self.settings.channels.github_feed, &line).await;
+            if !self.refresh_release().await {
+                return;
+            }
+            let latest = self.knowledge.release();
+            if latest.is_none_or(|latest| latest.tag_name == release.tag_name) {
+                return;
+            }
+        }
+        let line = format!(
+            "**{repository} {}** is released: <{}>",
+            text::plain(&release.tag_name),
+            release.html_url
+        );
+        self.feed(&key(repository, &release.tag_name), &line).await;
+    }
+
+    async fn feed(&self, key: &str, line: &str) {
+        let _turn = self.announcing.lock().await;
+        if !self.store.is_announced(key)
+            && self.post(self.settings.channels.github_feed, line).await
+        {
+            self.store.announced(key);
         }
     }
 
-    async fn announce(&self, repository: &str, release: &Release) {
-        if !self.store.announce_once(&key(repository, release)) {
+    async fn announce(&self, key: &str, release: &Release) {
+        let _turn = self.announcing.lock().await;
+        if self.store.is_announced(key) {
             return;
         }
         let role = self.settings.roles.releases;
@@ -74,22 +90,29 @@ impl Bot {
             .flags(MessageFlags::SUPPRESS_EMBEDS)
             .allowed_mentions(Some(&mentions))
             .await;
-        if let Err(error) = sent {
-            tracing::error!(%error, "a release is not announced");
-            self.log(&format!("{} is not announced: {error}", release.tag_name))
-                .await;
+        match sent {
+            Ok(_) => self.store.announced(key),
+            Err(error) => {
+                tracing::error!(%error, "a release is not announced");
+                self.log(&format!("{} is not announced: {error}", release.tag_name))
+                    .await;
+            }
         }
     }
 
     pub(crate) async fn merged(&self, topic: &Topic) {
         let line = format!(
             "**{} {}** is merged: {} <{}>",
-            topic.key.repository, topic.key.number, topic.title, topic.url
+            topic.key.repository,
+            topic.key.number,
+            text::plain(&topic.title),
+            topic.url
         );
-        self.post(self.settings.channels.github_feed, &line).await;
+        let key = format!("{} {} merged", topic.key.repository, topic.key.number);
+        self.feed(&key, &line).await;
     }
 }
 
-fn key(repository: &str, release: &Release) -> String {
-    format!("{repository} {}", release.tag_name)
+fn key(repository: &str, tag: &str) -> String {
+    format!("{repository} v{}", tag.trim_start_matches('v'))
 }
