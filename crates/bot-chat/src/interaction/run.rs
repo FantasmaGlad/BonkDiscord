@@ -33,13 +33,7 @@ pub(super) async fn message(
     interaction: &Interaction,
     data: &CommandData,
 ) -> Reply {
-    let content = data
-        .resolved
-        .as_ref()
-        .and_then(|resolved| resolved.messages.values().next())
-        .map(|message| message.content.as_str())
-        .unwrap_or_default();
-    run(bot, author(interaction), None, content).await
+    run(bot, author(interaction), None, super::targeted(data)).await
 }
 
 pub(super) fn author(interaction: &Interaction) -> u64 {

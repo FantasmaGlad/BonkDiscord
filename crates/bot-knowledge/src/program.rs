@@ -14,7 +14,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 pub struct ReadError(String);
 
 impl ReadError {
-    pub(crate) fn new(detail: impl fmt::Display) -> Self {
+    pub fn new(detail: impl fmt::Display) -> Self {
         Self(detail.to_string())
     }
 }
@@ -42,6 +42,11 @@ impl Bonk {
         }
     }
 
+    #[must_use]
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
     pub async fn version(&self) -> Result<String, ReadError> {
         let text = self.output(&["--version"]).await?;
         text.trim()
@@ -50,7 +55,7 @@ impl Bonk {
             .ok_or_else(|| ReadError::new(format!("unexpected version: {text}")))
     }
 
-    pub(crate) async fn output(&self, arguments: &[&str]) -> Result<String, ReadError> {
+    pub async fn output(&self, arguments: &[&str]) -> Result<String, ReadError> {
         let command = Command::new(&self.path)
             .args(arguments)
             .env_clear()

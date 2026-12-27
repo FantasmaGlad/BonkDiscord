@@ -6,6 +6,7 @@ use bot_simulation::Machines;
 use serde_json::{Value, json};
 
 use super::build::{FILE, MEMBER, NUMBER, TEXT, choices, option, slash, with};
+use super::catalog;
 
 fn run(machines: &Machines) -> Value {
     let known = machines.all().iter();
@@ -75,15 +76,13 @@ pub(super) fn commands(
     repositories: &[String],
 ) -> Vec<Value> {
     let code = searched("code", "The code, such as E1003, or words of its title");
-    let name = searched("name", "The system, version and architecture");
     let file = option(FILE, "file", "The JSON file bonk diagnose prints", true);
     let member = option(MEMBER, "member", "The member to bonk", true);
     let simple = |name, description| slash(name, description, vec![]);
-    vec![
+    let mut commands = vec![
         run(machines),
         simple("machines", "List the simulated machines and their files"),
         slash("explain", "Explain an error code of Bonk", vec![code]),
-        slash("image", "Show an image of the signed catalog", vec![name]),
         simple("release", "Show the latest release of Bonk"),
         install(guides),
         issue(repositories),
@@ -94,5 +93,7 @@ pub(super) fn commands(
         ),
         simple("help", "Show what this bot does"),
         slash("bonk", "Bonk a member", vec![member]),
-    ]
+    ];
+    commands.splice(3..3, catalog::commands());
+    commands
 }

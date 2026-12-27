@@ -4,23 +4,39 @@
 use std::sync::Arc;
 
 use twilight_model::application::interaction::Interaction;
+use twilight_model::application::interaction::message_component::MessageComponentInteractionData;
 use twilight_model::guild::Permissions;
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
-use super::lookup;
+use super::{find, follow, image, lookup, recommend, run};
 use crate::bot::Bot;
 use crate::reply::Reply;
 
-pub(super) fn respond(bot: &Arc<Bot>, interaction: &Interaction, id: &str) -> InteractionResponse {
-    match id.split_once(':') {
-        Some(("explain", code)) => {
-            let mut reply = lookup::explain(bot, Some(code));
-            reply.private = true;
-            reply.into_response()
-        }
-        Some(("delete", owner)) => delete(bot, interaction, owner),
+pub(super) const UNFOLLOW: &str = "unfollow";
+
+pub(super) fn respond(
+    bot: &Arc<Bot>,
+    interaction: &Interaction,
+    data: &MessageComponentInteractionData,
+) -> InteractionResponse {
+    let chosen = data.values.first().map(String::as_str);
+    let Some((action, state)) = data.custom_id.split_once(':') else {
+        return Reply::private("This button is not known.").into_response();
+    };
+    match action {
+        "explain" => privately(lookup::explain(bot, Some(state))),
+        "image" => privately(image::image(bot, chosen)),
+        "find" => find::turn(bot, state).into_update(),
+        "pick" => recommend::next(bot, state, chosen).into_update(),
+        UNFOLLOW => privately(follow::stop(bot, run::author(interaction), Some(state))),
+        "delete" => delete(bot, interaction, state),
         _ => Reply::private("This button is not known.").into_response(),
     }
+}
+
+fn privately(mut reply: Reply) -> InteractionResponse {
+    reply.private = true;
+    reply.into_response()
 }
 
 fn delete(bot: &Arc<Bot>, interaction: &Interaction, owner: &str) -> InteractionResponse {

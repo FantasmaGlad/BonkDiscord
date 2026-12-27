@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use bot_catalog::Catalog;
 use bot_chat::answer_mention;
-use bot_knowledge::Catalog;
 use serde_json::{Value, json};
 
 use crate::support::{Fault, command, interaction, is_private, service, text};
 use crate::world::World;
 
-const CATALOG: &str = r#"{"images":[{"id":"debian-13-x86_64","name":"Debian","family":"debian","version":"13",
+const CATALOG: &str = r#"{"sequence":1,"families":[{"id":"debian","name":"Debian"}],"images":[{"id":"debian-13-x86_64","name":"Debian","family":"debian","version":"13",
     "arch":"x86_64","edition":"netinst","channel":"stable","note":"Needs a network.","released":"2026-01-01",
     "homepage":"https://www.debian.org","url":"https://example.org/debian.iso","sha256":"ab","size_bytes":700000000,"usb_boot":false},
     {"id":"windows-11-x86_64","name":"Windows","family":"windows","version":"11 retail","arch":"x86_64","edition":null,

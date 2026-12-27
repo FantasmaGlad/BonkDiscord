@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::time::Instant;
 
 use bot_github::{ClientError, Kind, Topic};
-use bot_knowledge::{ErrorCode, Image};
+use bot_knowledge::ErrorCode;
 use twilight_model::application::interaction::Interaction;
 use twilight_model::application::interaction::application_command::CommandData;
 
@@ -62,66 +62,12 @@ pub(super) fn explain(bot: &Bot, typed: Option<&str>) -> Reply {
 }
 
 pub(super) fn explain_message(bot: &Bot, data: &CommandData) -> Reply {
-    let content = data
-        .resolved
-        .as_ref()
-        .and_then(|resolved| resolved.messages.values().next())
-        .map(|message| message.content.as_str())
-        .unwrap_or_default();
-    let found = bot.knowledge.codes.named_in(content);
+    let found = bot.knowledge.codes.named_in(super::targeted(data));
     if found.is_empty() {
         return Reply::private("This message names no error code of Bonk.");
     }
     let shown: Vec<String> = found.into_iter().take(MAX_CODES).map(describe).collect();
     Reply::private(shown.join("\n\n"))
-}
-
-pub(super) fn image(bot: &Bot, typed: Option<&str>) -> Reply {
-    let typed = typed.unwrap_or_default();
-    let catalog = bot.knowledge.catalog();
-    if catalog.is_empty() {
-        return Reply::private("The catalog is not loaded. Try again in a minute.");
-    }
-    let found = catalog
-        .find(typed)
-        .or_else(|| catalog.search(typed, 1).into_iter().next());
-    let Some(image) = found else {
-        return Reply::private("No image of the catalog matches. `/image` completes as you type.");
-    };
-    show_image(image)
-}
-
-fn show_image(image: &Image) -> Reply {
-    let mut facts: Vec<String> = Vec::new();
-    facts.extend(image.download.as_ref().map(|d| text::size(d.size_bytes)));
-    facts.extend(image.channel.as_ref().map(|c| c.replace('_', " ")));
-    facts.extend(image.released.as_ref().map(|day| format!("released {day}")));
-    let mut shown = format!("**{} {}**\n{}", image.title(), image.arch, facts.join(", "));
-    if !image.usb_boot {
-        shown.push_str("\nDoes not boot from a USB drive.");
-    }
-    if let Some(note) = &image.note {
-        let _ = write!(shown, "\n{note}");
-    }
-    let page = image.official_page.as_ref().unwrap_or(&image.homepage);
-    let Some(download) = &image.download else {
-        let command = text::code_block("sh", "bonk write <disk> <file>");
-        let _ = write!(
-            shown,
-            "\nDownloaded from the page of its publisher.\n{command}"
-        );
-        return Reply::public(shown).link("Publisher", page);
-    };
-    let command = format!("bonk write <disk> --image {}", image.id);
-    let _ = write!(
-        shown,
-        "\nSHA-256 `{}`\n{}",
-        download.sha256,
-        text::code_block("sh", &command)
-    );
-    Reply::public(shown)
-        .link("Download", &download.url)
-        .link("Publisher", page)
 }
 
 pub(super) fn release(bot: &Bot) -> Reply {

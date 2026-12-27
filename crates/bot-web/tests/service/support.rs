@@ -45,8 +45,8 @@ fn settings() -> Result<Settings, Fault> {
     Ok(serde_json::from_value(json!({
         "application": "100", "guild": GUILD, "site": "https://example.org", "owner": "nobody",
         "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop",
-        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "mod_log": "4", "bot_log": "5"},
-        "roles": {"contributor": "6", "releases": "7"}
+        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "mod_log": "4", "bot_log": "5", "catalog": "8"},
+        "roles": {"contributor": "6", "releases": "7", "catalog": "9"}
     }))?)
 }
 
@@ -143,6 +143,22 @@ pub fn interaction(author: u64, kind: u8, permissions: &str, data: Value) -> Val
             "user": {"id": author.to_string(), "username": "ada", "avatar": null, "discriminator": "0"}
         }
     })
+}
+
+pub fn click(author: u64, id: &str, chosen: &[&str]) -> Value {
+    let kind = if chosen.is_empty() { 2 } else { 3 };
+    let data = json!({"component_type": kind, "custom_id": id, "values": chosen});
+    interaction(author, 3, "0", data)
+}
+
+pub fn buttons(answer: &Value) -> Vec<String> {
+    let rows = answer["data"]["components"]
+        .as_array()
+        .into_iter()
+        .flatten();
+    rows.flat_map(|row| row["components"].as_array().into_iter().flatten())
+        .filter_map(|part| part["custom_id"].as_str().map(str::to_owned))
+        .collect()
 }
 
 impl Service {

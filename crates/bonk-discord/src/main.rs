@@ -6,6 +6,7 @@ mod config;
 mod rehearsal;
 mod serve;
 mod supervisor;
+mod upkeep;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

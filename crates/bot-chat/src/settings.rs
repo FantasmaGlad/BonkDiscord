@@ -15,6 +15,8 @@ pub struct Settings {
     pub product: String,
     pub repositories: Vec<String>,
     pub default_machine: String,
+    #[serde(default)]
+    pub invite: Option<String>,
     pub channels: Channels,
     pub roles: Roles,
 }
@@ -27,6 +29,8 @@ pub struct Channels {
     pub contribute: Id<ChannelMarker>,
     pub mod_log: Id<ChannelMarker>,
     pub bot_log: Id<ChannelMarker>,
+    #[serde(default)]
+    pub catalog: Option<Id<ChannelMarker>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -34,4 +38,6 @@ pub struct Channels {
 pub struct Roles {
     pub contributor: Id<RoleMarker>,
     pub releases: Id<RoleMarker>,
+    #[serde(default)]
+    pub catalog: Option<Id<RoleMarker>>,
 }

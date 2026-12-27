@@ -26,7 +26,18 @@ pub enum Event {
         repository: String,
         release: Release,
     },
+    Deployed {
+        repository: String,
+        workflow: String,
+    },
     Ignored,
+}
+
+#[derive(Deserialize)]
+struct Workflow {
+    name: String,
+    #[serde(default)]
+    conclusion: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +51,8 @@ struct Payload {
     pull_request: Option<RawTopic>,
     #[serde(default)]
     release: Option<Release>,
+    #[serde(default)]
+    workflow_run: Option<Workflow>,
 }
 
 #[derive(Deserialize)]
@@ -61,7 +74,7 @@ const FOLLOWED: [&str; 7] = [
 
 impl Event {
     pub fn parse(name: &str, body: &[u8]) -> Result<Self, serde_json::Error> {
-        if !matches!(name, "issues" | "pull_request" | "release") {
+        if !matches!(name, "issues" | "pull_request" | "release" | "workflow_run") {
             return Ok(Self::Ignored);
         }
         let payload: Payload = serde_json::from_slice(body)?;
@@ -69,6 +82,17 @@ impl Event {
         let repository = payload.repository.name;
         if payload.repository.private {
             return Ok(Self::Ignored);
+        }
+        if let Some(run) = payload.workflow_run {
+            let done = action == "completed" && run.conclusion.as_deref() == Some("success");
+            return Ok(if done {
+                Self::Deployed {
+                    repository,
+                    workflow: run.name,
+                }
+            } else {
+                Self::Ignored
+            });
         }
         let topic = match name {
             "issues" => payload.issue.map(|raw| (raw, Kind::Issue)),

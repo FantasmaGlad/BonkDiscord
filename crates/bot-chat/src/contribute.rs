@@ -78,6 +78,8 @@ fn tags_of(topic: &Topic, known: &[Tag]) -> Vec<Id<TagMarker>> {
     tags
 }
 
+const CATALOG_WORKFLOW: (&str, &str) = ("bonk-catalog", "publish");
+
 impl Bot {
     pub async fn github_event(&self, event: Event) {
         match event {
@@ -86,6 +88,14 @@ impl Bot {
                 repository,
                 release,
             } => self.released(&repository, release).await,
+            Event::Deployed {
+                repository,
+                workflow,
+            } => {
+                if (repository.as_str(), workflow.as_str()) == CATALOG_WORKFLOW {
+                    self.catalog_due.notify_one();
+                }
+            }
             Event::Topic(topic) => {
                 if !self.settings.repositories.contains(&topic.key.repository) {
                     return;

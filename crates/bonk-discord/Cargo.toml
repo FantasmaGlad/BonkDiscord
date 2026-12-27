@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+bot-catalog.workspace = true
 bot-chat.workspace = true
 bot-github.workspace = true
 bot-knowledge.workspace = true
