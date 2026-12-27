@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::sync::Arc;
-
 use bot_catalog::{Catalog, Change, Publication, changes};
 use bot_knowledge::ReadError;
 use bot_store::Recorded;
@@ -73,22 +71,25 @@ impl Bot {
 
     pub async fn announce_catalog(&self) {
         let oldest = moment::now().saturating_sub(RECENT);
-        for publication in self.knowledge.history().iter() {
+        let history = self.knowledge.history();
+        let recent = history.iter().filter(|known| known.sequence >= oldest);
+        let recent: Vec<&Publication> = recent.collect();
+        for publication in &recent {
             let key = format!("catalog {}", publication.sequence);
-            if publication.sequence >= oldest && self.store.announce_once(&key) {
-                self.announce_publication(publication).await;
-                self.notify_followers(publication).await;
+            if !self.store.is_announced(&key) && self.announce_publication(publication).await {
+                self.store.announced(&key);
             }
         }
+        self.notify_followers(&recent).await;
     }
 
     pub(crate) fn publication_page(&self, sequence: u64) -> String {
         format!("{}/catalog/{sequence}", self.settings.site)
     }
 
-    async fn announce_publication(&self, publication: &Publication) {
+    async fn announce_publication(&self, publication: &Publication) -> bool {
         let Some(channel) = self.settings.channels.catalog else {
-            return;
+            return true;
         };
         let changes: Vec<&Change> = publication.changes.iter().collect();
         let page = self.publication_page(publication.sequence);
@@ -114,10 +115,9 @@ impl Bot {
             .flags(MessageFlags::SUPPRESS_EMBEDS)
             .allowed_mentions(Some(&mentions))
             .await;
-        if let Err(error) = sent {
+        if let Err(error) = &sent {
             tracing::error!(%error, "a publication is not announced");
         }
+        sent.is_ok()
     }
 }
-
-pub(crate) type History = Arc<Vec<Publication>>;

@@ -9,6 +9,7 @@ mod follow;
 mod hash;
 mod image;
 mod lookup;
+mod names;
 mod options;
 mod recommend;
 mod report;
@@ -21,24 +22,24 @@ use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 use twilight_model::application::interaction::application_command::CommandData;
 use twilight_model::application::interaction::{Interaction, InteractionData, InteractionType};
+use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
 use crate::bot::Bot;
 use crate::moment::hour_now;
-use crate::reply::{Reply, deferred};
+use crate::reply::{Reply, deferred, flags};
 use options::Options;
 
 const PATIENCE: Duration = Duration::from_millis(2000);
 const HEAD_START: Duration = Duration::from_millis(400);
 
-const PRIVATE: &[&str] = &[
-    "report",
-    "Explain error codes",
-    "Check hashes",
-    "recommend",
-    "follow",
-    "unfollow",
-];
+const FAILED: &str = "This command failed. The failure is recorded.";
+
+struct Late {
+    token: String,
+    private: bool,
+    started: Instant,
+}
 
 pub async fn respond(bot: &Arc<Bot>, interaction: Interaction) -> InteractionResponse {
     if interaction.kind == InteractionType::Ping {
@@ -48,10 +49,16 @@ pub async fn respond(bot: &Arc<Bot>, interaction: Interaction) -> InteractionRes
         };
     }
     let started = Instant::now();
-    let response = answer(bot, interaction).await;
+    let response = answer(bot, interaction, started).await;
+    if response.kind != InteractionResponseType::DeferredChannelMessageWithSource {
+        measure(bot, started);
+    }
+    response
+}
+
+fn measure(bot: &Bot, started: Instant) {
     let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     bot.store.answered(hour_now(), millis);
-    response
 }
 
 fn is_ours(bot: &Bot, interaction: &Interaction) -> bool {
@@ -60,7 +67,11 @@ fn is_ours(bot: &Bot, interaction: &Interaction) -> bool {
     interaction.guild_id == Some(bot.settings.guild) || (interaction.guild_id.is_none() && stops)
 }
 
-async fn answer(bot: &Arc<Bot>, mut interaction: Interaction) -> InteractionResponse {
+async fn answer(
+    bot: &Arc<Bot>,
+    mut interaction: Interaction,
+    started: Instant,
+) -> InteractionResponse {
     if !is_ours(bot, &interaction) {
         return Reply::private("This bot serves the Bonk server only.").into_response();
     }
@@ -70,7 +81,7 @@ async fn answer(bot: &Arc<Bot>, mut interaction: Interaction) -> InteractionResp
             Some(InteractionData::ApplicationCommand(data)),
         ) => complete::respond(bot, run::author(&interaction), &data),
         (InteractionType::ApplicationCommand, Some(InteractionData::ApplicationCommand(data))) => {
-            command(bot, interaction, data).await
+            command(bot, interaction, data, started).await
         }
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
             component::respond(bot, &interaction, &data)
@@ -83,50 +94,85 @@ async fn command(
     bot: &Arc<Bot>,
     interaction: Interaction,
     data: Box<CommandData>,
+    started: Instant,
 ) -> InteractionResponse {
-    let private = PRIVATE.contains(&data.name.as_str());
-    let token = interaction.token.clone();
+    let Some(name) = names::named(&data.name) else {
+        return Reply::private("This command is not known.").into_response();
+    };
+    bot.store.count(name.counted, hour_now());
+    let late = Late {
+        token: interaction.token.clone(),
+        private: name.private,
+        started,
+    };
     let worker = Arc::clone(bot);
     let mut task = tokio::spawn(async move { dispatch(&worker, &interaction, &data).await });
     match tokio::time::timeout(PATIENCE, &mut task).await {
         Ok(Ok(reply)) if reply.file.is_none() => reply.into_response(),
         Ok(Ok(reply)) => {
             let ready = tokio::spawn(async move { reply });
-            finish_later(bot, ready, token);
-            deferred(private)
+            finish_later(bot, ready, late);
+            deferred(name.private)
         }
         Ok(Err(error)) => {
             tracing::error!(%error, "a command failed");
-            Reply::private("This command failed. The failure is recorded.").into_response()
+            Reply::private(FAILED).into_response()
         }
         Err(_) => {
-            finish_later(bot, task, token);
-            deferred(private)
+            finish_later(bot, task, late);
+            deferred(name.private)
         }
     }
 }
 
-fn finish_later(bot: &Arc<Bot>, task: JoinHandle<Reply>, token: String) {
-    let bot = Arc::clone(bot);
-    tokio::spawn(async move {
+fn finish_later(bot: &Arc<Bot>, task: JoinHandle<Reply>, late: Late) {
+    let own = Arc::clone(bot);
+    bot.work.start(async move {
+        let bot = own;
         let reply = task.await.unwrap_or_else(|error| {
             tracing::error!(%error, "a command failed");
-            Reply::private("This command failed. The failure is recorded.")
+            Reply::private(FAILED)
         });
         tokio::time::sleep(HEAD_START).await;
-        let files: Vec<_> = reply.file.iter().cloned().collect();
-        let sent = bot
-            .http
-            .interaction(bot.settings.application)
-            .update_response(&token)
-            .content(Some(&reply.content()))
-            .components(Some(&reply.components()))
-            .attachments(&files)
-            .await;
+        let sent = if reply.private && !late.private {
+            tell_alone(&bot, &reply, &late.token).await
+        } else {
+            complete(&bot, &reply, &late.token).await
+        };
+        measure(&bot, late.started);
         if let Err(error) = sent {
             tracing::error!(%error, "a late answer is not sent");
         }
     });
+}
+
+async fn complete(bot: &Bot, reply: &Reply, token: &str) -> Result<(), twilight_http::Error> {
+    let files: Vec<_> = reply.file.iter().cloned().collect();
+    bot.http
+        .interaction(bot.settings.application)
+        .update_response(token)
+        .content(Some(&reply.content()))
+        .components(Some(&reply.components()))
+        .attachments(&files)
+        .allowed_mentions(Some(&AllowedMentions::default()))
+        .flags(MessageFlags::SUPPRESS_EMBEDS)
+        .await
+        .map(|_| ())
+}
+
+async fn tell_alone(bot: &Bot, reply: &Reply, token: &str) -> Result<(), twilight_http::Error> {
+    let client = bot.http.interaction(bot.settings.application);
+    client.delete_response(token).await?;
+    let files: Vec<_> = reply.file.iter().cloned().collect();
+    client
+        .create_followup(token)
+        .content(&reply.content())
+        .components(&reply.components())
+        .attachments(&files)
+        .allowed_mentions(Some(&AllowedMentions::default()))
+        .flags(flags(true))
+        .await
+        .map(|_| ())
 }
 
 pub(super) fn targeted(data: &CommandData) -> &str {
@@ -138,31 +184,29 @@ pub(super) fn targeted(data: &CommandData) -> &str {
 async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData) -> Reply {
     let options = Options::new(data);
     let author = run::author(interaction);
-    let (counted, reply) = match data.name.as_str() {
-        "run" => ("run", run::slash(bot, interaction, &options).await),
-        "Run with Bonk" => ("run", run::message(bot, interaction, data).await),
-        "machines" => ("machines", lookup::machines(bot)),
-        "explain" => ("explain", lookup::explain(bot, options.text("code"))),
-        "Explain error codes" => ("explain", lookup::explain_message(bot, data)),
-        "image" => ("image", image::image(bot, options.text("name"))),
-        "find" => ("find", find::slash(bot, &options)),
-        "hash" => ("hash", hash::slash(bot, author, data, &options).await),
-        "Check hashes" => ("hash", hash::message(bot, data)),
-        "compare" => ("compare", image::compare(bot, &options)),
-        "recommend" => ("recommend", recommend::start(bot)),
-        "follow" => ("follow", follow::slash(bot, author, &options)),
-        "unfollow" => ("follow", follow::stop(bot, author, options.text("system"))),
-        "release" => ("release", lookup::release(bot)),
-        "download" => ("download", setup::download(bot, &options)),
-        "packages" => ("packages", setup::packages(bot, &options)),
-        "issue" => ("issue", lookup::issue(bot, author, &options).await),
-        "report" => ("report", report::read(bot, author, data).await),
-        "server" => ("server", lookup::server(bot)),
-        "invite" => ("invite", lookup::invite(bot)),
-        "help" => ("help", lookup::help(bot)),
-        "bonk" => ("bonk", lookup::bonk(interaction, &options)),
-        _ => return Reply::private("This command is not known."),
-    };
-    bot.store.count(counted, hour_now());
-    reply
+    match data.name.as_str() {
+        "run" => run::slash(bot, interaction, &options).await,
+        "Run with Bonk" => run::message(bot, interaction, data).await,
+        "machines" => lookup::machines(bot),
+        "explain" => lookup::explain(bot, options.text("code")),
+        "Explain error codes" => lookup::explain_message(bot, data),
+        "image" => image::image(bot, options.text("name")),
+        "find" => find::slash(bot, &options),
+        "hash" => hash::slash(bot, author, data, &options).await,
+        "Check hashes" => hash::message(bot, data),
+        "compare" => image::compare(bot, &options),
+        "recommend" => recommend::start(bot),
+        "follow" => follow::slash(bot, author, &options),
+        "unfollow" => follow::stop(bot, author, options.text("system")),
+        "release" => lookup::release(bot),
+        "download" => setup::download(bot, &options),
+        "packages" => setup::packages(bot, &options),
+        "issue" => lookup::issue(bot, author, &options).await,
+        "report" => report::read(bot, author, data).await,
+        "server" => lookup::server(bot),
+        "invite" => lookup::invite(bot),
+        "help" => lookup::help(bot),
+        "bonk" => lookup::bonk(interaction, &options),
+        _ => Reply::private("This command is not known."),
+    }
 }

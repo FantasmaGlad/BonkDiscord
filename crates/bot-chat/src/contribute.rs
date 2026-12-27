@@ -2,15 +2,16 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::collections::HashSet;
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 use bot_github::{ClientError, Event, Kind, Topic, TopicKey};
 use bot_store::{Post, TopicId};
+use sha2::{Digest, Sha256};
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::{ChannelMarker, TagMarker};
 
 use crate::bot::Bot;
+use crate::refused::{self, UNKNOWN_CHANNEL};
 use crate::text;
 
 const TITLE: usize = 100;
@@ -32,9 +33,14 @@ fn id_of(key: &TopicKey) -> TopicId {
 }
 
 fn digest(topic: &Topic) -> i64 {
-    let mut hasher = DefaultHasher::new();
-    (&topic.title, &topic.body, &topic.labels).hash(&mut hasher);
-    i64::from_ne_bytes(hasher.finish().to_ne_bytes())
+    let mut content = Sha256::new();
+    for part in [&topic.title, &topic.body].into_iter().chain(&topic.labels) {
+        content.update(part.len().to_be_bytes());
+        content.update(part);
+    }
+    let mut start = [0; 8];
+    start.copy_from_slice(&content.finalize()[..8]);
+    i64::from_be_bytes(start)
 }
 
 fn title(topic: &Topic) -> String {
@@ -52,9 +58,9 @@ fn body(topic: &Topic) -> String {
     };
     format!(
         "{kind} by {}: <{}>\n\n{}",
-        topic.author,
+        text::plain(&topic.author),
         topic.url,
-        text::cut(&topic.body, BODY)
+        text::foreign(&topic.body, BODY)
     )
 }
 
@@ -112,21 +118,23 @@ impl Bot {
     pub async fn sync_forum(&self) {
         let _turn = self.forum.lock().await;
         let mut open = HashSet::new();
+        let mut read = HashSet::new();
         for repository in &self.settings.repositories {
             let topics = match self.github.open_topics(repository).await {
                 Ok(topics) => topics,
                 Err(error) => {
                     tracing::warn!(%error, repository, "open topics are not read");
-                    return;
+                    continue;
                 }
             };
+            read.insert(repository);
             for topic in topics {
                 open.insert(id_of(&topic.key));
                 self.follow(&topic).await;
             }
         }
         for (id, _) in self.store.posts() {
-            if !open.contains(&id) {
+            if read.contains(&id.repository) && !open.contains(&id) {
                 self.close_missing(&id).await;
             }
         }
@@ -150,7 +158,16 @@ impl Bot {
             (Some(post), true) if post.digest == digest(topic) => Ok(()),
             (Some(post), true) => self.update_post(&id, topic, post).await,
         };
-        if let Err(error) = done {
+        let Err(error) = done else { return };
+        let missing = error.downcast_ref().and_then(refused::code) == Some(UNKNOWN_CHANNEL);
+        if missing && self.store.post(&id).is_some() {
+            tracing::info!(
+                repository = id.repository,
+                number = id.number,
+                "a post was removed"
+            );
+            self.store.forget_post(&id);
+        } else {
             tracing::warn!(%error, repository = id.repository, number = id.number, "a post is not updated");
         }
     }

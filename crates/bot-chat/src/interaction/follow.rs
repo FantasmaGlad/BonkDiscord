@@ -46,6 +46,8 @@ pub(super) fn slash(bot: &Bot, member: u64, options: &Options<'_>) -> Reply {
         return Reply::private(format!("{MAX_FOLLOWS} at most. `/unfollow` removes one."));
     }
     bot.store.follow(&follow);
+    let told = bot.store.told(member).max(catalog.sequence());
+    bot.store.mark_told(member, told);
     Reply::private(format!(
         "You follow **{}**{}. A private message tells you when a version, a link or a hash changes, once per publication of the catalog.\nYour identifier is kept for this only, until `/unfollow` or your departure. Direct messages from this server have to be allowed.",
         family.name,

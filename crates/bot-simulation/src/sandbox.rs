@@ -23,6 +23,7 @@ const LIMITS: Limits = Limits {
 };
 const WALL_CLOCK: Duration = Duration::from_secs(5);
 const WORK_BYTES: &str = "67108864";
+const CAPTURE: &str = "/app/machine.json";
 const SILENT: &str = "silent";
 const SILENT_SOURCES: [&str; 2] = ["/proc/self/mountinfo", "/proc/swaps"];
 const TEMPORARY_BYTES: &str = "16777216";
@@ -135,7 +136,7 @@ impl Sandbox {
         self.samples.iter().map(|(_, name)| name.as_str())
     }
 
-    fn arguments(&self, machine: Option<&Machine>) -> Vec<OsString> {
+    fn arguments(&self, machine: &Machine) -> Vec<OsString> {
         let mut arguments: Vec<OsString> = ISOLATION.iter().map(OsString::from).collect();
         let mut bind = |from: &Path, to: String| {
             arguments.extend(["--ro-bind".into(), from.into(), to.into()]);
@@ -145,12 +146,7 @@ impl Sandbox {
         for source in SILENT_SOURCES {
             bind(&self.captures.join(SILENT), source.to_owned());
         }
-        if let Some(machine) = machine {
-            bind(
-                &capture_path(&self.captures, machine),
-                "/app/machine.json".to_owned(),
-            );
-        }
+        bind(&capture_path(&self.captures, machine), CAPTURE.to_owned());
         for (path, name) in &self.samples {
             bind(path, format!("/work/{name}"));
         }
@@ -160,17 +156,12 @@ impl Sandbox {
 
     pub(crate) async fn run(
         &self,
-        machine: Option<&Machine>,
+        machine: &Machine,
         lines: &[Vec<String>],
     ) -> Result<Run, SandboxError> {
-        let prefix = if machine.is_some() {
-            vec!["--fixture".to_owned(), "/app/machine.json".to_owned()]
-        } else {
-            Vec::new()
-        };
         let job = Job {
             program: "/app/bonk".to_owned(),
-            prefix,
+            prefix: vec!["--fixture".to_owned(), CAPTURE.to_owned()],
             lines: lines.to_vec(),
             limits: LIMITS,
         };

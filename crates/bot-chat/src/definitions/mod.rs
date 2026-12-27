@@ -18,17 +18,16 @@ pub struct ChatCommand {
     pub options: Vec<(String, String)>,
 }
 
-#[must_use]
-pub fn commands(machines: &Machines, setup: &Setup, repositories: &[String]) -> Vec<Command> {
+pub fn commands(
+    machines: &Machines,
+    setup: &Setup,
+    repositories: &[String],
+) -> Result<Vec<Command>, serde_json::Error> {
     let menus = ["Run with Bonk", "Explain error codes", "Check hashes"].map(build::on_message);
     public::commands(machines, setup, repositories)
         .into_iter()
         .chain(menus)
-        .filter_map(|definition| {
-            serde_json::from_value(definition)
-                .inspect_err(|error| tracing::error!(%error, "a command definition is wrong"))
-                .ok()
-        })
+        .map(serde_json::from_value)
         .collect()
 }
 

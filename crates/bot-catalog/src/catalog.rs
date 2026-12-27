@@ -44,16 +44,25 @@ struct Content {
 pub struct Catalog {
     content: Content,
     hashes: HashMap<String, usize>,
+    files: HashMap<String, usize>,
 }
 
 impl Catalog {
     pub fn parse(text: &str) -> Result<Self, ReadError> {
         let content: Content = serde_json::from_str(text).map_err(ReadError::new)?;
-        let hashes = content.images.iter().enumerate();
-        let hashes = hashes
+        let images = || content.images.iter().enumerate();
+        let hashes = images()
             .filter_map(|(at, image)| Some((image.download.as_ref()?.sha256.clone(), at)))
             .collect();
-        Ok(Self { content, hashes })
+        let files = images()
+            .rev()
+            .filter_map(|(at, image)| Some((image.file_name()?, at)))
+            .collect();
+        Ok(Self {
+            content,
+            hashes,
+            files,
+        })
     }
 
     #[must_use]
@@ -64,6 +73,11 @@ impl Catalog {
     #[must_use]
     pub fn expires(&self) -> u64 {
         self.content.expires_unix
+    }
+
+    #[must_use]
+    pub fn is_expired(&self, now: u64) -> bool {
+        self.expires() <= now
     }
 
     #[must_use]
@@ -108,7 +122,6 @@ impl Catalog {
 
     #[must_use]
     pub fn by_file_name(&self, name: &str) -> Option<&Image> {
-        let mut images = self.images().iter();
-        images.find(|image| image.file_name().as_deref() == Some(name))
+        self.images().get(*self.files.get(name)?)
     }
 }

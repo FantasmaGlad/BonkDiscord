@@ -5,34 +5,10 @@ use bot_chat::moment;
 use bot_github::Event;
 use serde_json::{Value, json};
 
+use crate::shelf::{catalog, image};
 use crate::support::{
     Fault, Service, buttons, click, command, interaction, is_private, service, text,
 };
-use crate::world::World;
-
-fn image(id: usize, family: &str, version: &str, arch: &str) -> Value {
-    json!({"id": format!("{family}-{version}-{arch}"), "family": family, "name": family, "version": version,
-        "arch": arch, "channel": "stable", "homepage": "https://example.org/", "kind": "live", "status": "online",
-        "url": format!("https://example.org/{family}-{version}-{arch}.iso"), "sha256": format!("{id:064x}"), "size_bytes": 2_000_000_000u64})
-}
-
-fn catalog(sequence: u64, images: &[Value]) -> String {
-    json!({"sequence": sequence, "expires_unix": sequence + 1000, "images": images,
-        "families": [{"id": "debian", "name": "Debian", "uses": ["server"]}, {"id": "fedora", "name": "Fedora", "uses": ["server", "beginner"]}],
-        "taxonomy": {"uses": [{"id": "server", "en": "Servers"}]}})
-    .to_string()
-}
-
-fn two_publications() -> (String, String) {
-    let now = moment::now();
-    let kept = image(1, "debian", "13", "aarch64");
-    let first = catalog(
-        now - 60,
-        &[kept.clone(), image(2, "fedora", "43", "x86_64")],
-    );
-    let second = catalog(now, &[kept, image(3, "fedora", "44", "x86_64")]);
-    (first, second)
-}
 
 async fn loaded(name: &str) -> Result<Service, Fault> {
     let service = service(name).await?;
@@ -46,7 +22,7 @@ async fn loaded(name: &str) -> Result<Service, Fault> {
             )
         })
         .collect();
-    assert!(service.bot.take_catalog(catalog(1000, &images))?);
+    assert!(service.bot.take_catalog(catalog(moment::now(), &images))?);
     Ok(service)
 }
 
@@ -123,6 +99,8 @@ async fn hashes_are_checked_from_a_text_and_a_message() -> Result<(), Fault> {
         text(&answer).contains("2 hashes: 1 official, 0 replaced, 0 different, 1 unknown."),
         "{answer}"
     );
+    let old = service.bot.knowledge.catalog();
+    assert!(!old.is_expired(moment::now()) && old.is_expired(old.expires()));
     let wrong = format!("{}  debian-4-x86_64.iso", "ab".repeat(32));
     let answer = service
         .interact(&command(1, "hash", &[("sha256", &wrong)]))
@@ -175,109 +153,6 @@ async fn four_answers_lead_to_systems() -> Result<(), Fault> {
         fedora.is_some() && fedora < debian,
         "the easiest first: {shown}"
     );
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_publication_is_announced_once_with_its_hashes() -> Result<(), Fault> {
-    let (world, service) = World::open("publication").await?;
-    let bot = &service.bot;
-    let (first, second) = two_publications();
-    assert!(bot.take_catalog(first.clone())?);
-    bot.announce_catalog().await;
-    assert!(world.names().is_empty(), "the first catalog is no news");
-    assert!(bot.take_catalog(second.clone())?);
-    assert!(!bot.take_catalog(second)? && !bot.take_catalog(first)?);
-    bot.announce_catalog().await;
-    bot.announce_catalog().await;
-    let calls = world.take();
-    assert_eq!(calls.len(), 1, "{calls:?}");
-    assert_eq!(calls[0].0, "POST /channels/8/messages");
-    let sent = calls[0].1.to_string();
-    for expected in [
-        "New versions",
-        "fedora 44",
-        "after 43",
-        "<@&9>",
-        "SHA256SUMS.txt",
-        &format!("{:064x}", 3),
-    ] {
-        assert!(sent.contains(expected), "{expected}: {sent}");
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_follower_is_told_of_their_system_only_and_can_stop() -> Result<(), Fault> {
-    let (world, service) = World::open("followers").await?;
-    let bot = &service.bot;
-    let (first, second) = two_publications();
-    bot.take_catalog(first)?;
-    for (member, options) in [
-        (11, vec![("system", "Fedora"), ("arch", "x86_64")]),
-        (12, vec![("system", "debian")]),
-        (13, vec![("system", "fedora")]),
-        (14, vec![("system", "fedora")]),
-    ] {
-        let answer = service
-            .interact(&command(member, "follow", &options))
-            .await?;
-        assert!(text(&answer).contains("You follow **") && is_private(&answer));
-    }
-    let wrong = [("system", "debian"), ("arch", "x86_64")];
-    let answer = service.interact(&command(11, "follow", &wrong)).await?;
-    assert!(text(&answer).contains("has no `x86_64` image"));
-    world.lose("GET /guilds/200/members/13");
-    world.take();
-    bot.take_catalog(second)?;
-    bot.announce_catalog().await;
-    let calls = world.take();
-    let told: Vec<&Value> = calls
-        .iter()
-        .filter(|(name, _)| name == "POST /channels/88/messages")
-        .map(|(_, body)| body)
-        .collect();
-    assert_eq!(told.len(), 2, "{calls:?}");
-    assert!(
-        told[0]["content"]
-            .as_str()
-            .is_some_and(|c| c.contains("fedora 44"))
-    );
-    let left: Vec<u64> = bot
-        .store
-        .follows()
-        .iter()
-        .map(|follow| follow.member)
-        .collect();
-    assert_eq!(left, [11, 12, 14], "the one who left is forgotten");
-
-    let mut stop = click(11, "unfollow:fedora", &[]);
-    let member = stop["member"].take();
-    stop["user"] = member["user"].clone();
-    for field in ["member", "guild_id"] {
-        stop.as_object_mut().ok_or("no interaction")?.remove(field);
-    }
-    let answer = service.interact(&stop).await?;
-    assert!(text(&answer).contains("no longer follow"), "{answer}");
-    let list = service.interact(&command(12, "follow", &[])).await?;
-    assert!(text(&list).contains("Debian, every architecture"));
-    service.interact(&command(12, "unfollow", &[])).await?;
-    assert_eq!(bot.store.follows().len(), 1);
-    Ok(())
-}
-
-#[tokio::test]
-async fn closed_messages_end_the_follow() -> Result<(), Fault> {
-    let (world, service) = World::open("closed").await?;
-    let (first, second) = two_publications();
-    service.bot.take_catalog(first)?;
-    service
-        .interact(&command(11, "follow", &[("system", "fedora")]))
-        .await?;
-    world.refuse("POST /channels/88/messages");
-    service.bot.take_catalog(second)?;
-    service.bot.announce_catalog().await;
-    assert!(service.bot.store.follows().is_empty());
     Ok(())
 }
 

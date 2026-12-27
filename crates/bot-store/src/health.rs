@@ -109,6 +109,10 @@ mod tests {
         assert_eq!(health.availability(149), Some(10_000));
         health.beat(199, false);
         assert_eq!(health.availability(199), Some(5_000));
+        let later = 199 + WINDOW_MINUTES + 60;
+        health.beat(later, true);
+        assert_eq!(health.availability(later), Some(0), "the window moved on");
+        assert_eq!(health.minutes.len(), 1);
     }
 
     #[test]

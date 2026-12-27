@@ -162,7 +162,11 @@ async fn a_long_output_comes_as_a_file() -> Result<(), Fault> {
         .interact(&command(1, "run", &[("command", "write --help")]))
         .await?;
     assert_eq!(answer["type"], 5, "{answer}");
-    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+    service
+        .bot
+        .work
+        .finish(std::time::Duration::from_secs(5))
+        .await;
     let expected = "PATCH /webhooks/100/t/messages/@original".to_owned();
     assert!(world.names().contains(&expected));
     Ok(())
@@ -186,6 +190,13 @@ async fn a_report_outside_discord_is_not_read() -> Result<(), Fault> {
         .interact(&file("https://cdn.discordapp.com/x", 9_000_000))
         .await?;
     assert!(text(&large).contains("at most") && is_private(&large));
+    for _ in 0..5 {
+        service.bot.members.admit(1, std::time::Instant::now()).ok();
+    }
+    let often = service
+        .interact(&file("https://cdn.discordapp.com/x", 10))
+        .await?;
+    assert!(text(&often).contains("Too many commands"), "{often}");
     Ok(())
 }
 
@@ -238,6 +249,10 @@ async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
         answer_mention(&service.bot, &ignored).await;
     }
     assert!(world.names().is_empty());
+    for _ in 0..9 {
+        answer_mention(&service.bot, &message("<@100>", false, "200")?).await;
+    }
+    assert!(world.names().len() < 4, "a member cannot fill a channel");
     Ok(())
 }
 

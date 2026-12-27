@@ -119,15 +119,15 @@ fn describe_topic(topic: &Topic) -> String {
     let labels = if topic.labels.is_empty() {
         String::new()
     } else {
-        format!(", {}", topic.labels.join(", "))
+        format!(", {}", text::plain(&topic.labels.join(", ")))
     };
     format!(
         "**{} {}: {}**\n{kind}, {state}{labels}, by {}.\n{}",
         topic.key.repository,
         topic.key.number,
-        topic.title,
-        topic.author,
-        text::cut(&topic.body, 900)
+        text::plain(&topic.title),
+        text::plain(&topic.author),
+        text::foreign(&topic.body, 900)
     )
 }
 

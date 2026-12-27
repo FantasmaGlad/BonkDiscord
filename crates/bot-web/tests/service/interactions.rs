@@ -6,6 +6,7 @@ use crate::world::World;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use serde_json::json;
+use std::time::Duration;
 
 #[tokio::test]
 async fn discord_checks_the_address() -> Result<(), Fault> {
@@ -65,24 +66,72 @@ async fn refusals_are_private_and_bounded() -> Result<(), Fault> {
     }
     assert_eq!(refused, 3);
     let mut foreign = command(3, "help", &[]);
-    foreign["guild_id"] = json!("999");
-    assert!(text(&service.interact(&foreign).await?).contains("Bonk server only"));
+    for guild in [json!("999"), json!(null)] {
+        foreign["guild_id"] = guild;
+        assert!(text(&service.interact(&foreign).await?).contains("Bonk server only"));
+    }
     Ok(())
 }
 
 #[tokio::test]
-async fn a_button_removes_an_answer_for_its_author_only() -> Result<(), Fault> {
+async fn a_button_removes_an_answer_for_its_author_or_a_moderator() -> Result<(), Fault> {
     let (world, service) = World::open("remove").await?;
-    let press = |author| {
+    let press = |author, permissions: &str| {
         let data = json!({"component_type": 2, "custom_id": "delete:1"});
-        interaction(author, 3, "0", data)
+        interaction(author, 3, permissions, data)
     };
-    let answer = service.interact(&press(2)).await?;
+    let answer = service.interact(&press(2, "0")).await?;
     assert!(text(&answer).contains("Only its author"), "{answer}");
-    assert_eq!(service.interact(&press(1)).await?["type"], 6);
-    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-    let expected = "DELETE /webhooks/100/t/messages/@original".to_owned();
-    assert!(world.names().contains(&expected));
+    let moderator = (1_u64 << 13).to_string();
+    for (author, permissions) in [(1, "0"), (2, moderator.as_str())] {
+        assert_eq!(
+            service.interact(&press(author, permissions)).await?["type"],
+            6
+        );
+        service.bot.work.finish(Duration::from_secs(5)).await;
+        assert_eq!(world.names(), ["DELETE /webhooks/100/t/messages/@original"]);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_late_answer_keeps_its_limits() -> Result<(), Fault> {
+    let (world, service) = World::open("late").await?;
+    let ask = |number: u64| {
+        let options = json!([{"name": "number", "type": 4, "value": number}]);
+        let data = json!({"id": "1", "type": 1, "name": "issue", "options": options});
+        interaction(1, 2, "0", data)
+    };
+    world.github(
+        "repos/nobody/Bonk/issues/7",
+        json!({"number": 7, "title": "Sleep [here](https://evil.example)", "body": "<@2>", "html_url": "https://example.org/7",
+            "user": {"login": "ada", "type": "User"}, "state": "open"}),
+    );
+    world.slow_github(Duration::from_millis(2300));
+    assert_eq!(service.interact(&ask(7)).await?["type"], 5);
+    service.bot.work.finish(Duration::from_secs(9)).await;
+    let calls = world.take();
+    assert_eq!(calls[0].0, "PATCH /webhooks/100/t/messages/@original");
+    assert_eq!(calls[0].1["allowed_mentions"], json!({"parse": []}));
+    assert_eq!(calls[0].1["flags"], 4);
+    let shown = calls[0].1["content"].as_str().unwrap_or_default();
+    assert!(
+        !shown.contains("[here]") && !shown.contains("<@2>"),
+        "{shown}"
+    );
+
+    assert_eq!(service.interact(&ask(8)).await?["type"], 5);
+    service.bot.work.finish(Duration::from_secs(9)).await;
+    let calls = world.take();
+    assert_eq!(calls[0].0, "DELETE /webhooks/100/t/messages/@original");
+    assert_eq!(calls[1].0, "POST /webhooks/100/t");
+    assert_eq!(calls[1].1["flags"], 68, "for its author alone");
+    let hour = bot_chat::hour_now();
+    let median = service.bot.store.health().latency(hour, 50);
+    assert!(
+        median > Some(2000),
+        "a late answer counts whole: {median:?}"
+    );
     Ok(())
 }
 

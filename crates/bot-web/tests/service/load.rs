@@ -86,7 +86,7 @@ async fn a_storm_of_new_commands_is_answered_in_time_and_finished() -> Result<()
     assert!(share(&delays, 100) <= FIRST_ANSWER);
     for member in 1..=FRESH {
         let script = Script::parse(&fresh(member))?;
-        while !service.bot.simulator.is_cached(Some(MACHINE), &script) {
+        while !service.bot.simulator.is_cached(MACHINE, &script) {
             assert!(started.elapsed() <= ALL_DONE, "{member} is not finished");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

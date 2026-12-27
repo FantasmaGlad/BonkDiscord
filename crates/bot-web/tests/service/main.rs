@@ -3,9 +3,11 @@
 
 mod answers;
 mod catalog;
+mod delivery;
 mod following;
 mod interactions;
 mod load;
+mod shelf;
 mod site;
 mod support;
 mod world;

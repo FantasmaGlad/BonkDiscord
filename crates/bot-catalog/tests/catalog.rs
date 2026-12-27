@@ -4,9 +4,11 @@
 use std::error::Error;
 
 use bot_catalog::{
-    Catalog, Change, ChangeKind, Field, Publication, Query, Verdict, Wish, changes, sums,
+    Catalog, Change, ChangeKind, Field, History, Publication, Query, Verdict, Wish, changes, sums,
 };
 use serde_json::{Value, json};
+
+const EXPIRES: u64 = 100;
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -28,7 +30,7 @@ fn catalog(images: &[Value]) -> Result<Catalog, Box<dyn Error>> {
         .into_iter()
         .map(|id| json!({"id": id, "name": id.to_uppercase(), "uses": if id == "mint" { json!(["office", "beginner"]) } else { json!(["office"]) }}))
         .collect();
-    let content = json!({"sequence": 7, "families": families, "images": images,
+    let content = json!({"sequence": 7, "expires_unix": EXPIRES, "families": families, "images": images,
         "taxonomy": {"uses": [{"id": "office", "en": "Office and everyday"}]}});
     Ok(Catalog::parse(&content.to_string())?)
 }
@@ -58,6 +60,66 @@ fn an_older_version_that_enters_is_no_new_version() -> Outcome {
         &catalog(&[was.clone(), archived])?,
     );
     assert_eq!(kinds(&found), [ChangeKind::Added]);
+    Ok(())
+}
+
+#[test]
+fn a_new_version_takes_the_place_of_the_one_that_leaves() -> Outcome {
+    let dated = |version: &str, digit, released: &str| {
+        let mut image = image("ubuntu", version, "x86_64", digit);
+        image["released"] = json!(released);
+        image
+    };
+    let (long, short) = (
+        dated("26.04", 'a', "2026-04-23"),
+        dated("26.10", 'b', "2026-10-13"),
+    );
+    let old = catalog(&[long.clone(), short.clone()])?;
+    let point = dated("26.04.1", 'c', "2026-11-05");
+    let found = changes(&old, &catalog(&[point, short.clone()])?);
+    assert_eq!(kinds(&found), [ChangeKind::Version]);
+    assert_eq!(found[0].before.as_deref(), Some("26.04"));
+    assert_eq!(found[0].was_sha256, Some(hash('a')));
+
+    let next = dated("27.04", 'd', "2027-04-22");
+    let found = changes(&old, &catalog(&[long.clone(), short.clone(), next])?);
+    assert_eq!(found[0].before.as_deref(), Some("26.10"));
+    assert_eq!(found[0].was_sha256, None, "the former version stays");
+
+    let next = dated("27.10", 'f', "2027-10-14");
+    let found = changes(&old, &catalog(&[next])?);
+    assert_eq!(kinds(&found), [ChangeKind::Version, ChangeKind::Removed]);
+    assert_eq!(found[0].before.as_deref(), Some("26.10"));
+
+    let older = dated("24.04", 'e', "2024-04-25");
+    let found = changes(&old, &catalog(&[older, long, short])?);
+    assert_eq!(kinds(&found), [ChangeKind::Added]);
+    Ok(())
+}
+
+#[test]
+fn a_download_that_leaves_or_comes_is_told() -> Outcome {
+    let with = image("qubes", "4", "x86_64", 'a');
+    let mut without = with.clone();
+    for key in ["url", "sha256", "size_bytes"] {
+        without[key] = json!(null);
+    }
+    let (with, without) = (catalog(&[with])?, catalog(&[without])?);
+    let lost = changes(&with, &without);
+    assert_eq!(kinds(&lost), [ChangeKind::Withdrawn]);
+    assert_eq!(lost[0].was_sha256, Some(hash('a')));
+    assert_eq!(kinds(&changes(&without, &with)), [ChangeKind::Offered]);
+    Ok(())
+}
+
+#[test]
+fn a_moved_link_replaces_no_file() -> Outcome {
+    let was = image("debian", "13", "aarch64", 'a');
+    let mut is = was.clone();
+    is["url"] = json!("https://mirror.example.org/debian.iso");
+    let found = changes(&catalog(&[was])?, &catalog(&[is])?);
+    assert_eq!(kinds(&found), [ChangeKind::Address]);
+    assert_eq!(found[0].was_sha256, None);
     Ok(())
 }
 
@@ -100,7 +162,22 @@ fn a_system_enters_and_leaves_once_whatever_its_images() -> Outcome {
     ];
     let (one, more) = (catalog(&[mint])?, catalog(&two)?);
     assert_eq!(kinds(&changes(&one, &more)), [ChangeKind::SystemAdded]);
-    assert_eq!(kinds(&changes(&more, &one)), [ChangeKind::SystemRemoved]);
+    let gone = changes(&more, &one);
+    assert_eq!(kinds(&gone), [ChangeKind::SystemRemoved]);
+    let history = History::from_iter([
+        Publication {
+            sequence: 3,
+            changes: gone.clone(),
+        },
+        Publication {
+            sequence: 8,
+            changes: gone,
+        },
+    ]);
+    let read = sums(&hash('c'));
+    let verdict = one.verify(&read[0], &history, 1);
+    let title = "VOID".to_owned();
+    assert_eq!(verdict, Verdict::Former { title, sequence: 8 });
     Ok(())
 }
 
@@ -158,10 +235,10 @@ fn the_values_of_a_filter_come_from_the_catalog() -> Outcome {
 fn a_hash_is_official_former_different_or_unknown() -> Outcome {
     let known = catalog(&[image("fedora", "44", "x86_64", 'b')])?;
     let old = catalog(&[image("fedora", "43", "x86_64", 'a')])?;
-    let history = [Publication {
+    let history = History::from_iter([Publication {
         sequence: 9,
         changes: changes(&old, &known),
-    }];
+    }]);
     let text = format!(
         "{}  fedora-44-x86_64.iso\nSHA256 (iso/fedora-44-x86_64.iso) = {}\nold: {}\n{} *other.iso\n{0}\n",
         hash('B'),
@@ -171,7 +248,10 @@ fn a_hash_is_official_former_different_or_unknown() -> Outcome {
     );
     let read = sums(&text);
     assert_eq!(read.len(), 4);
-    let verdicts: Vec<Verdict> = read.iter().map(|sum| known.verify(sum, &history)).collect();
+    let verdicts: Vec<Verdict> = read
+        .iter()
+        .map(|sum| known.verify(sum, &history, 1))
+        .collect();
     assert_eq!(verdicts[0], Verdict::Official(&known.images()[0]));
     assert_eq!(verdicts[1], Verdict::Different(&known.images()[0]));
     assert_eq!(
@@ -182,6 +262,11 @@ fn a_hash_is_official_former_different_or_unknown() -> Outcome {
         }
     );
     assert_eq!(verdicts[3], Verdict::Unknown);
+    assert_eq!(
+        known.verify(&read[0], &history, EXPIRES),
+        Verdict::Expired(&known.images()[0]),
+        "a catalog past its date proves no file"
+    );
     assert!(sums(&"a".repeat(128)).is_empty());
     Ok(())
 }
@@ -269,7 +354,7 @@ fn a_file_keeps_the_name_its_address_does_not_give() -> Outcome {
     shared["file_name"] = json!("GLF-OS.iso");
     let known = catalog(&[shared])?;
     let read = sums(&format!("{}  GLF-OS.iso", hash('b')));
-    let verdict = known.verify(&read[0], &[]);
+    let verdict = known.verify(&read[0], &History::default(), 1);
     assert_eq!(verdict, Verdict::Different(&known.images()[0]));
     Ok(())
 }

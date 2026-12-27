@@ -122,6 +122,7 @@ mod tests {
         assert!(key.accepts(&headers, BODY, 1000));
         assert!(!key.accepts(&headers, b"{}", 1000));
         assert!(!key.accepts(&headers, BODY, 1000 + MAX_AGE + 1));
+        assert!(!key.accepts(&headers, BODY, 1000 - MAX_AGE - 1));
         assert!(!key.accepts(&HeaderMap::new(), BODY, 1000));
         Ok(())
     }

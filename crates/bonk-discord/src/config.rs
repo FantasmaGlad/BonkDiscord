@@ -53,7 +53,12 @@ impl Config {
         let config = serde_ignored::deserialize(document, |key| {
             tracing::warn!(%key, "a key of the configuration is not known, and is not used");
         });
-        config.map_err(|error| wrong(error).into())
+        let config: Self = config.map_err(wrong)?;
+        config
+            .discord
+            .check()
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(config)
     }
 }
 

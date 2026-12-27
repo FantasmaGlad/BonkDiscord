@@ -50,6 +50,7 @@ pub(crate) struct State {
     pub(crate) announced: HashSet<String>,
     pub(crate) publications: Vec<Recorded>,
     pub(crate) follows: Vec<Follow>,
+    pub(crate) told: HashMap<u64, u64>,
     pub(crate) health: Health,
     pub(crate) tidied: Option<u64>,
 }
@@ -113,7 +114,7 @@ impl Store {
     #[must_use]
     pub fn is_untidy(&self, minute: u64) -> bool {
         let tidied = self.state().tidied;
-        tidied.is_none_or(|tidied| minute >= tidied + TIDY_MINUTES)
+        tidied.is_none_or(|tidied| minute < tidied || minute >= tidied + TIDY_MINUTES)
     }
 
     pub fn tidy(&self, minute: u64) {
@@ -122,6 +123,9 @@ impl Store {
         state.tidied = Some(minute);
         let oldest = hour.saturating_sub(tables::KEPT_PUBLICATIONS);
         state.publications.retain(|known| known.hour >= oldest);
+        state
+            .announced
+            .retain(|key| publication(key).is_none_or(|sequence| sequence >= oldest * 3600));
         let oldest = hour.saturating_sub(tables::KEPT_INCIDENTS) * 60;
         let recent = |known: &Incident| known.ended.is_none_or(|ended| ended >= oldest);
         state.health.incidents.retain(recent);
@@ -169,17 +173,20 @@ impl Store {
     }
 
     #[must_use]
-    pub fn announce_once(&self, release: &str) -> bool {
-        let new = self.state().announced.insert(release.to_owned());
-        if new {
-            self.write(Write::Topic(TopicWrite::Announced(release.to_owned())));
-        }
-        new
+    pub fn is_announced(&self, key: &str) -> bool {
+        self.state().announced.contains(key)
     }
 
     #[must_use]
-    pub fn has_announced(&self) -> bool {
-        !self.state().announced.is_empty()
+    pub fn has_announced(&self, start: &str) -> bool {
+        let state = self.state();
+        state.announced.iter().any(|key| key.starts_with(start))
+    }
+
+    pub fn announced(&self, key: &str) {
+        if self.state().announced.insert(key.to_owned()) {
+            self.write(Write::Topic(TopicWrite::Announced(key.to_owned())));
+        }
     }
 
     pub fn take_snapshot(&self) -> Option<String> {
@@ -243,6 +250,10 @@ impl Store {
             tracing::error!("the store writer panicked");
         }
     }
+}
+
+fn publication(key: &str) -> Option<u64> {
+    key.strip_prefix("catalog ")?.parse().ok()
 }
 
 impl Drop for Store {

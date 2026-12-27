@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use tokio::sync::watch;
 use twilight_gateway::{
@@ -29,8 +30,9 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
         };
         match event {
             Some(Ok(Event::MessageCreate(message))) => {
-                let bot = Arc::clone(&bot);
-                tokio::spawn(async move { answer_mention(&bot, &message).await });
+                let own = Arc::clone(&bot);
+                bot.work
+                    .start(async move { answer_mention(&own, &message).await });
             }
             Some(Ok(Event::Ready(_) | Event::Resumed)) => {
                 tracing::info!("gateway ready");
@@ -75,11 +77,15 @@ pub async fn answer_mention(bot: &Bot, message: &Message) {
     let Some(request) = request(bot, message) else {
         return;
     };
+    let author = message.author.id.get();
+    if bot.mentions.admit(author, Instant::now()).is_err() {
+        return;
+    }
     let reply = if request.is_empty() {
         Reply::public(EMPTY)
     } else {
         let (machine, script) = split_machine(bot, request);
-        run(bot, message.author.id.get(), machine, script).await
+        run(bot, author, machine, script).await
     };
     bot.store.count("run", hour_now());
     let files: Vec<_> = reply.file.iter().cloned().collect();

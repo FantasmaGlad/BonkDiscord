@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use bot_catalog::{Change, Publication};
 use bot_store::Follow;
-use twilight_http::error::ErrorType;
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::UserMarker;
 
 use crate::bot::Bot;
 use crate::digest;
+use crate::refused::{self, CLOSED_MESSAGES, UNKNOWN_MEMBER};
 use crate::reply::Reply;
 
 const MAX_STOPS: usize = 4;
+
+type Sent = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
 fn concerns(follow: &Follow, change: &Change) -> bool {
     let arch = match (&follow.arch, &change.arch) {
@@ -24,41 +26,51 @@ fn concerns(follow: &Follow, change: &Change) -> bool {
     follow.system == change.family && arch
 }
 
-fn is_answered_with(error: &twilight_http::Error, code: u16) -> bool {
-    matches!(error.kind(), ErrorType::Response { status, .. } if status.get() == code)
+fn members(follows: &[Follow]) -> BTreeSet<u64> {
+    follows.iter().map(|follow| follow.member).collect()
 }
 
 impl Bot {
-    pub(crate) async fn notify_followers(&self, publication: &Publication) {
-        let mut wanted: BTreeMap<u64, Vec<&Change>> = BTreeMap::new();
-        let follows = self.store.follows();
-        for change in &publication.changes {
-            let concerned = follows.iter().filter(|follow| concerns(follow, change));
-            let members: BTreeSet<u64> = concerned.map(|follow| follow.member).collect();
-            for member in members {
-                wanted.entry(member).or_default().push(change);
-            }
-        }
-        for (member, changes) in wanted {
-            if let Some(id) = Id::new_checked(member)
-                && self.is_still_here(id).await
-            {
-                self.tell(id, &changes, publication.sequence).await;
+    pub(crate) async fn notify_followers(&self, publications: &[&Publication]) {
+        for member in members(&self.store.follows()) {
+            if let Some(id) = Id::new_checked(member) {
+                self.catch_up(id, publications).await;
             }
         }
     }
 
+    async fn catch_up(&self, member: Id<UserMarker>, publications: &[&Publication]) {
+        let told = self.store.told(member.get());
+        let own = self.store.followed_by(member.get());
+        for publication in publications.iter().filter(|known| known.sequence > told) {
+            let concerned = |change: &&Change| own.iter().any(|follow| concerns(follow, change));
+            let changes: Vec<&Change> = publication.changes.iter().filter(concerned).collect();
+            if changes.is_empty() {
+                continue;
+            }
+            if !self.is_still_here(member).await {
+                return;
+            }
+            if let Err(error) = self.tell(member, &changes, publication.sequence).await {
+                tracing::error!(%error, "a follower is not told");
+                return;
+            }
+            self.store.mark_told(member.get(), publication.sequence);
+        }
+    }
+
     pub async fn forget_departed(&self) {
-        let members: BTreeSet<u64> = self.store.follows().iter().map(|f| f.member).collect();
-        for member in members.into_iter().filter_map(Id::new_checked) {
-            self.is_still_here(member).await;
+        for member in members(&self.store.follows()) {
+            if let Some(id) = Id::new_checked(member) {
+                self.is_still_here(id).await;
+            }
         }
     }
 
     async fn is_still_here(&self, member: Id<UserMarker>) -> bool {
         match self.http.guild_member(self.settings.guild, member).await {
             Ok(_) => true,
-            Err(error) if is_answered_with(&error, 404) => {
+            Err(error) if refused::code(&error) == Some(UNKNOWN_MEMBER) => {
                 self.store.unfollow(member.get(), None);
                 false
             }
@@ -69,7 +81,7 @@ impl Bot {
         }
     }
 
-    async fn tell(&self, member: Id<UserMarker>, changes: &[&Change], sequence: u64) {
+    async fn tell(&self, member: Id<UserMarker>, changes: &[&Change], sequence: u64) -> Sent {
         let page = self.publication_page(sequence);
         let mut reply = Reply::public(digest::short(changes, &page, sequence));
         let systems: BTreeSet<(&str, &str)> = changes
@@ -80,35 +92,23 @@ impl Bot {
             reply = reply.action(&format!("Stop {name}"), format!("unfollow:{system}"));
         }
         reply = reply.action("Stop all", "unfollow:".to_owned());
-        if let Err(error) = self.send_privately(member, &reply).await {
-            if is_answered_with(&error, 403) {
-                self.store.unfollow(member.get(), None);
-                tracing::info!("a follower closed their messages, and is forgotten");
-            } else {
-                tracing::error!(%error, "a follower is not told");
-            }
-        }
-    }
-
-    async fn send_privately(
-        &self,
-        member: Id<UserMarker>,
-        reply: &Reply,
-    ) -> Result<(), twilight_http::Error> {
         let channel = self.http.create_private_channel(member).await?;
-        let channel = channel.model().await.map_err(|error| {
-            tracing::error!(%error, "a private channel is not readable");
-        });
-        let Ok(channel) = channel else {
-            return Ok(());
-        };
-        self.http
-            .create_message(channel.id)
+        let channel = channel.model().await?.id;
+        let sent = self
+            .http
+            .create_message(channel)
             .content(&reply.content())
             .components(&reply.components())
             .flags(MessageFlags::SUPPRESS_EMBEDS)
             .allowed_mentions(Some(&AllowedMentions::default()))
-            .await
-            .map(|_| ())
+            .await;
+        match sent {
+            Err(error) if refused::code(&error).is_some_and(|c| CLOSED_MESSAGES.contains(&c)) => {
+                self.store.unfollow(member.get(), None);
+                tracing::info!("a follower closed their messages, and is forgotten");
+                Ok(())
+            }
+            sent => sent.map(|_| ()).map_err(Into::into),
+        }
     }
 }

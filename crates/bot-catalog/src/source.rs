@@ -12,9 +12,16 @@ const VERIFIED: &str = ".cache/bonk/catalog/catalog.json";
 #[derive(Deserialize)]
 struct Listed {
     sequence: u64,
+    #[serde(default)]
+    saved_copy: bool,
 }
 
-pub async fn read(bonk: &Bonk) -> Result<String, ReadError> {
+pub struct Copy {
+    pub text: String,
+    pub is_saved: bool,
+}
+
+pub async fn read(bonk: &Bonk) -> Result<Copy, ReadError> {
     let listed = bonk
         .output(&["catalog", "list", "--json", "--quiet"])
         .await?;
@@ -30,7 +37,10 @@ pub async fn read(bonk: &Bonk) -> Result<String, ReadError> {
             listed.sequence, saved.sequence
         )));
     }
-    Ok(text)
+    Ok(Copy {
+        text,
+        is_saved: listed.saved_copy,
+    })
 }
 
 pub async fn published(source: &str) -> Result<Option<String>, ReadError> {

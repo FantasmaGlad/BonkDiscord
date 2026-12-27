@@ -2,6 +2,35 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 const HIDDEN_SPACE: char = '\u{200b}';
+const FENCE: &str = "```";
+const MARKUP: [char; 11] = ['\\', '*', '_', '~', '|', '`', '[', ']', '<', '>', '#'];
+
+pub(crate) fn plain(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if MARKUP.contains(&c) {
+            shown.push('\\');
+        }
+        shown.push(if c.is_control() { ' ' } else { c });
+    }
+    shown
+}
+
+pub(crate) fn notes(text: &str, limit: usize) -> String {
+    let kept = cut(text, limit.saturating_sub(FENCE.len() + 1));
+    if kept.matches(FENCE).count().is_multiple_of(2) {
+        kept
+    } else {
+        format!("{kept}\n{FENCE}")
+    }
+}
+
+pub(crate) fn foreign(text: &str, limit: usize) -> String {
+    let text = text
+        .replace("](", &format!("]{HIDDEN_SPACE}("))
+        .replace("<@", &format!("<{HIDDEN_SPACE}@"));
+    notes(&text, limit)
+}
 
 pub(crate) fn code_block(language: &str, text: &str) -> String {
     let safe = text.replace("```", &format!("`{HIDDEN_SPACE}`{HIDDEN_SPACE}`"));
@@ -46,6 +75,18 @@ mod tests {
     fn a_block_cannot_be_closed_by_its_content() {
         let block = code_block("text", "a\n```\n@everyone\n");
         assert_eq!(block.matches("```").count(), 2);
+    }
+
+    #[test]
+    fn foreign_text_hides_no_address_and_closes_its_block() {
+        assert_eq!(plain("a *b* [c](d)\n<@1>"), r"a \*b\* \[c\](d) \<@1\>");
+        let shown = foreign(
+            &format!("[bonk](https://evil.example)\n```sh\n{}", "x\n".repeat(90)),
+            100,
+        );
+        assert!(!shown.contains("](") && shown.ends_with("\n```"), "{shown}");
+        assert!(shown.chars().count() <= 100);
+        assert_eq!(notes("[a](b)", 100), "[a](b)");
     }
 
     #[test]

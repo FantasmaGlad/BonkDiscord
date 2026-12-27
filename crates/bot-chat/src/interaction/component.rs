@@ -51,11 +51,11 @@ fn delete(bot: &Arc<Bot>, interaction: &Interaction, owner: &str) -> Interaction
     if !own && !moderates {
         return Reply::private("Only its author removes this answer.").into_response();
     }
-    let bot = Arc::clone(bot);
+    let own = Arc::clone(bot);
     let token = interaction.token.clone();
-    tokio::spawn(async move {
+    bot.work.start(async move {
         tokio::time::sleep(super::HEAD_START).await;
-        let client = bot.http.interaction(bot.settings.application);
+        let client = own.http.interaction(own.settings.application);
         if let Err(error) = client.delete_response(&token).await {
             tracing::error!(%error, "an answer is not removed");
         }

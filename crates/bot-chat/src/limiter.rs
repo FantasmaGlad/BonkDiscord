@@ -6,6 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const TRACKED: usize = 10_000;
+const CROWD: u64 = u64::MAX;
 
 pub struct Limiter {
     allowance: Duration,
@@ -31,6 +32,11 @@ impl Limiter {
         if busy_until.len() >= TRACKED {
             busy_until.retain(|_, until| *until > now);
         }
+        let member = if busy_until.len() >= TRACKED && !busy_until.contains_key(&member) {
+            CROWD
+        } else {
+            member
+        };
         let until = busy_until.entry(member).or_insert(now);
         let start = (*until).max(now);
         if start > now + self.allowance {
@@ -58,5 +64,18 @@ mod tests {
         assert_eq!(limiter.admit(2, now), Ok(()));
         assert_eq!(limiter.admit(1, now + REFILL), Ok(()));
         assert!(limiter.admit(1, now + REFILL).is_err());
+    }
+
+    #[test]
+    fn a_crowd_shares_one_allowance_and_takes_no_memory() {
+        let limiter = Limiter::new(1, REFILL);
+        let now = Instant::now();
+        let admitted = (0..50_000).filter(|m| limiter.admit(*m, now).is_ok());
+        assert_eq!(admitted.count(), TRACKED + 1);
+        let tracked = limiter
+            .busy_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(tracked.len(), TRACKED + 1);
     }
 }

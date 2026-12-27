@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use bot_simulation::Script;
+use bot_simulation::{Script, SimulatorError};
 use bot_store::Incident;
 
 use crate::bot::Bot;
@@ -19,10 +19,17 @@ pub enum Component {
     Simulation,
     Catalog,
     GitHub,
+    Storage,
 }
 
 impl Component {
-    pub const ALL: [Self; 4] = [Self::Discord, Self::Simulation, Self::Catalog, Self::GitHub];
+    pub const ALL: [Self; 5] = [
+        Self::Discord,
+        Self::Simulation,
+        Self::Catalog,
+        Self::GitHub,
+        Self::Storage,
+    ];
 
     #[must_use]
     pub fn id(self) -> &'static str {
@@ -31,6 +38,7 @@ impl Component {
             Self::Simulation => "simulation",
             Self::Catalog => "catalog",
             Self::GitHub => "github",
+            Self::Storage => "storage",
         }
     }
 
@@ -41,6 +49,7 @@ impl Component {
             "simulation" => "Simulation",
             "catalog" => "Catalog",
             "github" => "GitHub",
+            "storage" => "Storage",
             _ => "Service",
         }
     }
@@ -49,7 +58,6 @@ impl Component {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Check {
     pub works: bool,
-    pub minute: u64,
     since: u64,
 }
 
@@ -63,12 +71,7 @@ impl Checks {
             .get(&component)
             .filter(|known| known.works == works)
             .map_or(minute, |known| known.since);
-        let check = Check {
-            works,
-            minute,
-            since,
-        };
-        checks.insert(component, check);
+        checks.insert(component, Check { works, since });
     }
 
     #[must_use]
@@ -95,6 +98,8 @@ impl Bot {
     pub fn beat(&self, minute: u64) {
         self.checks
             .note(Component::Discord, self.is_connected(), minute);
+        let stored = self.store.is_writing() && !self.store.is_failing();
+        self.checks.note(Component::Storage, stored, minute);
         let health = self.store.health();
         for (component, check) in self.checks.read() {
             let open = health.open(component.id());
@@ -114,10 +119,11 @@ impl Bot {
     }
 
     pub async fn check_simulation(&self, minute: u64) {
-        let machine = Some(self.settings.default_machine.as_str());
+        let machine = self.settings.default_machine.as_str();
         let works = match Script::parse("list --all") {
             Ok(script) => match self.simulator.probe(machine, &script).await {
-                Ok(outcome) => outcome.steps.iter().all(|(_, step)| step.code == Some(0)),
+                Ok(outcome) => outcome.works(),
+                Err(SimulatorError::Busy) => return,
                 Err(error) => {
                     tracing::error!(%error, "the simulation does not work");
                     false

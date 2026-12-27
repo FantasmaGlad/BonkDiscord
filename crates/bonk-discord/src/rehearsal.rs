@@ -26,10 +26,7 @@ pub(crate) async fn check(config: Config) -> Result<(), Fault> {
         simulator.machines(),
         &knowledge.setup,
         &config.discord.repositories,
-    );
-    if expected.len() < 10 {
-        return Err("command definitions are missing".into());
-    }
+    )?;
     machines(&simulator, &knowledge).await?;
     examples(&simulator, &knowledge).await?;
     println!(
@@ -49,7 +46,7 @@ async fn machines(simulator: &Simulator, knowledge: &Knowledge) -> Result<(), Fa
     let wrong = Script::parse("write nothing linux.iso --dry-run")?;
     for machine in simulator.machines().all() {
         for (script, code) in [(&list, 0), (&write, 0), (&wrong, 1)] {
-            let outcome = simulator.run(Some(&machine.id), script).await?;
+            let outcome = simulator.run(&machine.id, script).await?;
             let last = outcome.steps.last().ok_or("a simulation shows nothing")?;
             if last.1.code != Some(code) || outcome.steps.len() != script.lines().len() {
                 return Err(format!("{}: {}\n{}", machine.id, last.0, last.1.output).into());
@@ -68,11 +65,14 @@ async fn examples(simulator: &Simulator, knowledge: &Knowledge) -> Result<(), Fa
             return Err(format!("bonk has no command {}", example.command).into());
         }
         let script = Script::parse(&example.run)?;
-        let outcome = simulator.run(Some(&example.machine), &script).await?;
-        for (line, step) in &outcome.steps {
-            if step.code != Some(0) {
-                return Err(format!("the example {line} fails\n{}", step.output).into());
-            }
+        let outcome = simulator.run(&example.machine, &script).await?;
+        if !outcome.works() {
+            return Err(format!(
+                "the example {} fails\n{}",
+                example.run,
+                outcome.transcript()
+            )
+            .into());
         }
     }
     Ok(())
