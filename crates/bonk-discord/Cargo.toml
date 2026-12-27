@@ -38,7 +38,7 @@ changelog = "../../target/changelog"
 extended-description = "Runs the commands of Bonk on simulated machines, explains its error codes and follows its repositories, on a Discord server."
 section = "net"
 priority = "optional"
-depends = "$auto, bubblewrap, ca-certificates, curl, gpgv, jq, systemd (>= 254), util-linux"
+depends = "$auto, bubblewrap, ca-certificates, curl, gpgv, jq, systemd (>= 254)"
 assets = [
     ["target/release/bonk-discord", "usr/lib/bonk-discord/", "755"],
     ["../../target/tools/bot-runner", "usr/lib/bonk-discord/", "755"],

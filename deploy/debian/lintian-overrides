@@ -1,2 +1,3 @@
-bonk-discord: statically-linked-binary [usr/lib/bonk-discord/bonk]
-bonk-discord: statically-linked-binary [usr/lib/bonk-discord/bot-runner]
+bonk-discord: shared-library-lacks-prerequisites [usr/lib/bonk-discord/bonk]
+bonk-discord: shared-library-lacks-prerequisites [usr/lib/bonk-discord/bot-runner]
+bonk-discord: wrong-name-for-changelog-of-native-package [usr/share/doc/bonk-discord/changelog.Debian.gz]
