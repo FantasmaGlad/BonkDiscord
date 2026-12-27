@@ -20,7 +20,10 @@ pub(super) fn packages(bot: &Bot, options: &Options<'_>) -> Reply {
     let setup = &bot.knowledge.setup;
     let manager = options.text("manager").unwrap_or_default();
     let Some(package) = setup.package(manager) else {
-        return Reply::private(format!("Every package manager is on {}.", setup.page));
+        return Reply::private(format!(
+            "Choose a manager from the list, or see {}.",
+            setup.page
+        ));
     };
     let wanted = edition(options);
     let (shown, commands) = match package.commands(wanted) {
@@ -33,7 +36,7 @@ pub(super) fn packages(bot: &Bot, options: &Options<'_>) -> Reply {
     let missing = if shown == wanted {
         ""
     } else {
-        "\nThe window is not published there: `/download` gives its file."
+        "\nThis manager has no package of the graphical app: `/download` gives its file."
     };
     let page = format!("{}/#{}", setup.page, package.anchor);
     Reply::public(format!(
@@ -52,10 +55,11 @@ pub(super) fn download(bot: &Bot, options: &Options<'_>) -> Reply {
     };
     let platform = options.text("platform").unwrap_or_default();
     let Some(download) = setup.download(platform) else {
-        return Reply::private("This platform is not known.").link("Release", &release.html_url);
+        return Reply::private("Choose a platform from the list.")
+            .link("Release", &release.html_url);
     };
     let edition = edition(options);
-    let cpu = options.text("cpu").unwrap_or(&download.cpu);
+    let cpu = options.text("arch").unwrap_or(&download.cpu);
     match find(&release, download, edition, cpu) {
         Some(asset) => show(bot, &release, download, (edition, cpu), asset),
         None => others(bot, &release, download, edition, cpu),

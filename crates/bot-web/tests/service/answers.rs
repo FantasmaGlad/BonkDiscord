@@ -23,7 +23,7 @@ async fn every_lookup_answers() -> Result<(), Fault> {
         ("help", vec![], "`/run` Run a bonk command"),
         ("machines", vec![], "`windows-laptop`"),
         ("explain", options("code", "e3006"), "**E3006"),
-        ("explain", options("code", "E9999"), "No error code"),
+        ("explain", options("code", "E9999"), "No Bonk error code"),
         (
             "packages",
             options("manager", "apt"),
@@ -32,18 +32,22 @@ async fn every_lookup_answers() -> Result<(), Fault> {
         (
             "packages",
             options("manager", "script"),
-            "window is not published there",
+            "no package of the graphical app",
         ),
         (
             "packages",
             options("manager", "none"),
-            "Every package manager is on",
+            "Choose a manager from the list",
         ),
         ("download", options("platform", "debian"), "not loaded"),
         ("release", vec![], "not loaded"),
         ("image", options("name", "debian"), "not loaded"),
-        ("issue", options("repository", "secret"), "not followed"),
-        ("unknown", vec![], "not known"),
+        (
+            "issue",
+            options("repository", "secret"),
+            "Choose a repository",
+        ),
+        ("unknown", vec![], "Reload Discord"),
     ] {
         let answer = service.interact(&command(1, name, &options)).await?;
         assert!(text(&answer).contains(expected), "{name}: {answer}");
@@ -98,7 +102,7 @@ async fn an_issue_is_read_on_github() -> Result<(), Fault> {
     let answer = service.interact(&ask(7)).await?;
     assert!(text(&answer).contains("Issue, open, by ada"), "{answer}");
     let answer = service.interact(&ask(8)).await?;
-    assert!(text(&answer).contains("no issue or pull request 8"));
+    assert!(text(&answer).contains("no issue or pull request #8"));
     for _ in 0..3 {
         service.interact(&ask(7)).await?;
     }
@@ -115,7 +119,7 @@ async fn many_members_leave_github_to_the_hourly_pass() -> Result<(), Fault> {
         let options = json!([{"name": "number", "type": 4, "value": 8}]);
         let data = json!({"id": "1", "type": 1, "name": "issue", "options": options});
         let answer = service.interact(&interaction(member, 2, "0", data)).await?;
-        refused += u32::from(text(&answer).contains("read too often"));
+        refused += u32::from(text(&answer).contains("Too many GitHub lookups"));
     }
     assert_eq!(refused, 5);
     Ok(())
@@ -178,18 +182,18 @@ async fn a_report_outside_discord_is_not_read() -> Result<(), Fault> {
     let file = |url: &str, size: u64| {
         let attachment =
             json!({"id": "6", "filename": "r.json", "url": url, "proxy_url": url, "size": size});
-        let data = json!({"id": "1", "type": 1, "name": "report", "options": [{"name": "file", "type": 11, "value": "6"}],
+        let data = json!({"id": "1", "type": 1, "name": "diagnose", "options": [{"name": "file", "type": 11, "value": "6"}],
             "resolved": {"attachments": {"6": attachment}}});
         interaction(1, 2, "0", data)
     };
     let answer = service
         .interact(&file("http://169.254.169.254/latest", 10))
         .await?;
-    assert!(text(&answer).contains("not on Discord"), "{answer}");
+    assert!(text(&answer).contains("not hosted by Discord"), "{answer}");
     let large = service
         .interact(&file("https://cdn.discordapp.com/x", 9_000_000))
         .await?;
-    assert!(text(&large).contains("at most") && is_private(&large));
+    assert!(text(&large).contains("larger than") && is_private(&large));
     for _ in 0..5 {
         service.bot.members.admit(1, std::time::Instant::now()).ok();
     }
@@ -232,7 +236,7 @@ async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
     for (content, expected) in [
         ("<@100> list --all", "**Linux laptop**"),
         ("<@!100> windows-laptop list --all", "PhysicalDrive1"),
-        ("<@100>", "A command is expected"),
+        ("<@100>", "Write a command after the mention"),
     ] {
         answer_mention(&service.bot, &message(content, false, "200")?).await;
         let calls = world.take();
@@ -259,7 +263,7 @@ async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
 #[tokio::test]
 async fn invitations_are_given_once_open() -> Result<(), Fault> {
     let closed = service("closed-invitations").await?;
-    for (name, expected) in [("server", "not open yet"), ("invite", "Bonk server only")] {
+    for (name, expected) in [("invite", "No invitation"), ("add", "Bonk server only")] {
         let answer = closed.interact(&command(1, name, &[])).await?;
         assert!(
             text(&answer).contains(expected) && is_private(&answer),
@@ -267,9 +271,9 @@ async fn invitations_are_given_once_open() -> Result<(), Fault> {
         );
     }
     let open = service("open-invitations").await?;
-    let answer = open.interact(&command(1, "server", &[])).await?;
-    assert!(text(&answer).contains("https://example.org/join") && !is_private(&answer));
     let answer = open.interact(&command(1, "invite", &[])).await?;
+    assert!(text(&answer).contains("https://example.org/join") && !is_private(&answer));
+    let answer = open.interact(&command(1, "add", &[])).await?;
     let link = answer["data"]["components"][0]["components"][0]["url"].as_str();
     assert_eq!(
         link,
@@ -298,7 +302,7 @@ async fn a_download_is_a_file_of_the_latest_release() -> Result<(), Fault> {
         (
             vec![
                 ("platform", "debian"),
-                ("cpu", "aarch64"),
+                ("arch", "aarch64"),
                 ("edition", "cli"),
             ],
             "bonk-cli_2.0.0-1_arm64.deb",
@@ -317,7 +321,7 @@ async fn a_download_is_a_file_of_the_latest_release() -> Result<(), Fault> {
         );
         assert!(text(&answer).contains("SHA-256 `ab`") && text(&answer).contains("9.0 MB"));
     }
-    let absent = [("platform", "debian"), ("cpu", "universal")];
+    let absent = [("platform", "debian"), ("arch", "universal")];
     let answer = service.interact(&command(1, "download", &absent)).await?;
     assert!(is_private(&answer) && text(&answer).contains("These exist"));
     assert!(answer.to_string().contains("bonk_2.0.0-1_amd64.deb"));

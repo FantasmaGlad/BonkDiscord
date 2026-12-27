@@ -44,9 +44,9 @@ const NAMES: [Name; 22] = [
     public("download"),
     public("packages"),
     public("issue"),
-    private("report"),
-    public("server"),
+    private("diagnose"),
     public("invite"),
+    public("add"),
     private("help"),
     public("bonk"),
 ];
@@ -70,7 +70,14 @@ mod tests {
         let read = |name: &str| std::fs::read_to_string(data.join(name));
         let setup = Setup::parse(&read("packages.toml")?, &read("downloads.toml")?)?;
         let machines = Machines::load(&data.join("machines"))?;
-        let sent = crate::commands(&machines, &setup, &["Bonk".to_owned()])?;
+        let settings = serde_json::from_value(serde_json::json!({
+            "application": "1", "guild": "2", "site": "https://example.org", "owner": "nobody", "product": "Bonk",
+            "repositories": ["Bonk"], "default_machine": "linux-laptop", "installable": true,
+            "invite": "https://discord.gg/example",
+            "channels": {"announcements": "3", "github_feed": "4", "contribute": "5", "bot_log": "6"},
+            "roles": {"releases": "7"}
+        }))?;
+        let sent = crate::commands(&machines, &setup, &settings)?;
         let mut sent: Vec<&str> = sent.iter().map(|command| command.name.as_str()).collect();
         let mut known: Vec<&str> = NAMES.iter().map(|name| name.shown).collect();
         sent.sort_unstable();

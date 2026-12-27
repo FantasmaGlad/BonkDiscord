@@ -1,7 +1,7 @@
 [cpus]
 x86_64 = "x86_64: most PCs"
-aarch64 = "ARM64: Raspberry Pi, Apple silicon, phones"
-i686 = "x86: old 32-bit PCs"
+aarch64 = "ARM64 (aarch64): Raspberry Pi, Apple silicon, phones"
+i686 = "x86 (i686): old 32-bit PCs"
 riscv64 = "RISC-V"
 universal = "Universal: any Mac"
 

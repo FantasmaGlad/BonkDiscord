@@ -35,7 +35,7 @@ pub(super) fn turn(bot: &Bot, state: &str) -> Reply {
         .and_then(|(number, query)| Some((number.parse::<usize>().ok()?, Query::decode(query)?)));
     match read {
         Some((number, query)) => page(bot, &query, number),
-        None => Reply::private("This search is not readable. Run `/find` again."),
+        None => Reply::private("This search has expired. Run `/find` again."),
     }
 }
 
@@ -46,7 +46,7 @@ fn page(bot: &Bot, query: &Query, number: usize) -> Reply {
     }
     let found = catalog.select(query);
     if found.is_empty() {
-        return Reply::private("No image of the catalog has all of this. Remove a filter.");
+        return Reply::private("No image of the catalog matches every filter. Remove one.");
     }
     let pages = found.len().div_ceil(PAGE);
     let number = number.min(pages - 1);
@@ -57,8 +57,8 @@ fn page(bot: &Bot, query: &Query, number: usize) -> Reply {
         .copied()
         .collect();
     let mut list = format!(
-        "**{} images**, page {} of {pages}\n",
-        found.len(),
+        "**{}**, page {} of {pages}\n",
+        text::count(found.len(), "image", "images"),
         number + 1
     );
     for image in &shown {
@@ -99,7 +99,7 @@ fn turns(mut reply: Reply, state: &str, number: usize, pages: usize) -> Reply {
     }
     if hidden {
         reply.text.push_str(
-            "The search is too long to turn its pages. Shorten the text to see the rest.",
+            "\nThis search is too long for page buttons. Shorten the text to see the rest.",
         );
     }
     reply

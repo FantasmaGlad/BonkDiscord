@@ -43,13 +43,15 @@ pub(super) fn slash(bot: &Bot, member: u64, options: &Options<'_>) -> Reply {
     };
     let own = bot.store.followed_by(member);
     if own.len() >= MAX_FOLLOWS && !own.contains(&follow) {
-        return Reply::private(format!("{MAX_FOLLOWS} at most. `/unfollow` removes one."));
+        return Reply::private(format!(
+            "A member follows {MAX_FOLLOWS} systems at most. `/unfollow` removes one."
+        ));
     }
     bot.store.follow(&follow);
     let told = bot.store.told(member).max(catalog.sequence());
     bot.store.mark_told(member, told);
     Reply::private(format!(
-        "You follow **{}**{}. A private message tells you when a version, a link or a hash changes, once per publication of the catalog.\nYour identifier is kept for this only, until `/unfollow` or your departure. Direct messages from this server have to be allowed.",
+        "You follow **{}**{}. A private message tells you when a version, a link or a hash changes, once per publication of the catalog.\nYour identifier is kept for this only, until `/unfollow` or until you leave the server. Allow direct messages from this server to receive them.",
         family.name,
         follow
             .arch
@@ -81,7 +83,8 @@ pub(super) fn stop(bot: &Bot, member: u64, typed: Option<&str>) -> Reply {
     let catalog = bot.knowledge.catalog();
     let id = system.map(|typed| catalog.family(typed).map_or(typed, |family| &family.id));
     match (bot.store.unfollow(member, id), id) {
-        (0, _) => Reply::private("Nothing to stop: you do not follow it."),
+        (0, Some(id)) => Reply::private(format!("You do not follow {}.", name(bot, id))),
+        (0, None) => Reply::private("You follow no system."),
         (_, Some(id)) => Reply::private(format!("You no longer follow {}.", name(bot, id))),
         (_, None) => Reply::private("You follow nothing now, and your identifier is erased."),
     }

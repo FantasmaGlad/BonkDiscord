@@ -117,8 +117,15 @@ async fn search_engines_find_every_listed_page_and_no_other() -> Result<(), Faul
             format!("https://example.org{path}")
         );
     }
-    let (_, page) = service.get("/cli/backup").await?;
-    assert!(page.contains("content=\"noindex, follow\""));
+    let quiet = self::service("quiet-site").await?;
+    assert!(!quiet.get("/sitemap.xml").await?.1.contains("/incidents<"));
+    for (service, path) in [(&service, "/cli/backup"), (&quiet, "/incidents")] {
+        let (_, page) = service.get(path).await?;
+        assert!(page.contains("content=\"noindex, follow\""), "{path}");
+    }
+    let year = moment::iso(moment::now())[..4].to_owned();
+    let (_, feed) = quiet.get("/incidents.atom").await?;
+    assert!(feed.contains(&format!("<updated>{year}")), "{feed}");
     Ok(())
 }
 
@@ -164,8 +171,10 @@ async fn an_example_is_played_for_the_page_of_its_command() -> Result<(), Fault>
             && page.contains("SanDisk Ultra")
             && page.contains("Exit code 0.")
     );
+    let (_, page) = service.get("/errors/E2006").await?;
+    assert!(page.contains("<code>") && !page.contains('`'), "{page}");
     let (_, page) = service.get("/cli/backup").await?;
-    assert!(page.contains("Not played here"));
+    assert!(page.contains("This page has no example"));
     Ok(())
 }
 
@@ -253,7 +262,7 @@ async fn the_api_counts_commands_without_their_text() -> Result<(), Fault> {
     let (_, badge) = service.get("/badge/commands.svg").await?;
     assert!(badge.contains("aria-label=\"Commands: 1\""));
     let (_, usage) = service.get("/usage").await?;
-    assert!(usage.contains("1 commands since 20"));
+    assert!(usage.contains("1 command since 20"));
     assert!(service.get("/badge.svg").await?.1.contains("Bot: offline"));
     let (_, page) = service.get("/?period=30d").await?;
     assert!(page.contains("Commands per day, 1 in 30 days"));
@@ -296,12 +305,12 @@ async fn github_events_need_their_signature() -> Result<(), Fault> {
 async fn the_invitation_shows_only_when_the_server_is_open() -> Result<(), Fault> {
     let closed = service("closed-server").await?;
     let (_, page) = closed.get("/join").await?;
-    assert!(page.contains("not open yet") && page.contains("noindex"));
+    assert!(page.contains("No invitation") && page.contains("noindex"));
     assert!(!closed.get("/sitemap.xml").await?.1.contains("/join"));
     let open = service("open-server").await?;
     let request = Request::get("/join").body(Body::empty())?;
     let answer = open.router.clone().oneshot(request).await?;
-    assert_eq!(answer.headers()["refresh"], format!("2; url={INVITE}"));
+    assert!(!answer.headers().contains_key("refresh"));
     let page = to_bytes(answer.into_body(), 1 << 20).await?;
     let page = String::from_utf8(page.to_vec())?;
     assert!(page.contains(INVITE) && page.contains("og:image"));

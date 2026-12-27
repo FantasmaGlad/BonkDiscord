@@ -17,7 +17,7 @@ const MEMORY: [(&str, &str); 5] = [
     ("4 GB", "4"),
     ("8 GB", "8"),
     ("16 GB or more", "16"),
-    ("I do not know", "0"),
+    ("I don't know", "0"),
 ];
 
 pub(super) fn start(bot: &Bot) -> Reply {
@@ -32,7 +32,11 @@ pub(super) fn start(bot: &Bot) -> Reply {
         label,
         value,
     });
-    Reply::private("**What is it for?**").choose("pick:", "Choose a use", choices.collect())
+    Reply::private("**What will the computer be used for?**").choose(
+        "pick:",
+        "Choose a use",
+        choices.collect(),
+    )
 }
 
 pub(super) fn next(bot: &Bot, state: &str, chosen: Option<&str>) -> Reply {
@@ -48,7 +52,7 @@ pub(super) fn next(bot: &Bot, state: &str, chosen: Option<&str>) -> Reply {
             MEMORY.map(|(label, value)| (label.to_owned(), value.to_owned())),
         ),
         [_, _, _] => ask(
-            "**Is it your first system of this kind?**",
+            "**Is this the first system you install?**",
             state,
             [("Yes", "y"), ("No", "n")].map(|(label, value)| (label.to_owned(), value.to_owned())),
         ),
@@ -61,7 +65,7 @@ pub(super) fn next(bot: &Bot, state: &str, chosen: Option<&str>) -> Reply {
                 first_time: first == "y",
             },
         ),
-        _ => Reply::private("This choice is not readable. Run `/recommend` again."),
+        _ => Reply::private("This choice has expired. Run `/recommend` again."),
     }
 }
 
@@ -75,7 +79,7 @@ fn ask(question: &str, state: &str, answers: impl IntoIterator<Item = (String, S
 fn processor(bot: &Bot, usage: &str) -> Reply {
     let known = bot.knowledge.catalog().values(Field::Arch, "");
     ask(
-        "**Which processor?**\n`x86_64` is the usual PC. `aarch64` is 64-bit ARM, such as a Raspberry Pi. `i686` is an old 32-bit PC.",
+        "**Which processor?**\n`x86_64` is most PCs. `aarch64` is ARM64, such as a Raspberry Pi. `i686` is x86, for old 32-bit PCs.",
         usage,
         known
             .into_iter()
@@ -96,7 +100,7 @@ fn suggest(bot: &Bot, wish: &Wish) -> Reply {
     for image in &found {
         let memory = match image.ram_mb {
             Some(needed) => format!("needs {needed} MB of memory"),
-            None => "its publisher gives no memory figure here".to_owned(),
+            None => "its publisher states no memory requirement".to_owned(),
         };
         let _ = writeln!(
             shown,
@@ -106,7 +110,7 @@ fn suggest(bot: &Bot, wish: &Wish) -> Reply {
             facts(image)
         );
     }
-    shown.push_str("\nTaken from the catalog in its order, supported versions only.");
+    shown.push_str("\nIn the order of the catalog, supported versions only.");
     let choices = found.iter().map(|image| SelectMenuOption {
         default: false,
         description: None,

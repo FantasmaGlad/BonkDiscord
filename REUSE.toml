@@ -14,7 +14,6 @@ path = [
     "README.md",
     "clippy.toml",
     "crates/*/Cargo.toml",
-    "crates/bot-web/assets/*",
     "crates/bot-web/pages/*.html",
     "data/**",
     "deploy/config.example.toml",
@@ -22,7 +21,6 @@ path = [
     "docs/CODE_OF_CONDUCT.md",
     "docs/CONTRIBUTING.md",
     "docs/SECURITY.md",
-    "docs/bonk.png",
     "docs/security/*.asc",
     "fuzz/.gitignore",
     "fuzz/Cargo.*",
@@ -32,6 +30,6 @@ SPDX-FileCopyrightText = "2026 FantasmaGlad"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "docs/icons/*"
+path = ["docs/icons/*", "docs/bonk.png", "crates/bot-web/assets/*"]
 SPDX-FileCopyrightText = "The owner of each mark"
 SPDX-License-Identifier = "LicenseRef-Others"

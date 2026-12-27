@@ -2,7 +2,7 @@
 
 The bot runs text written by anyone on a server: leaving the sandbox, reading a secret or acting on Discord without the permission is a vulnerability.
 
-Report it privately, never in a public issue, by an encrypted email to security@bonk-os.app. Give the version, the steps and the effect. Fetch the key and check its fingerprint before encrypting:
+Report it privately, never in a public issue, through a [GitHub private report](https://github.com/FantasmaGlad/BonkDiscord/security/advisories/new), or by an encrypted email to security@bonk-os.app. Give the version, the steps and the effect. Fetch the key and check its fingerprint before encrypting:
 
 ```bash
 gpg --locate-keys security@bonk-os.app

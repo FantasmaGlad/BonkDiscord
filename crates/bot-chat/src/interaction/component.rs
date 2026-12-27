@@ -21,7 +21,7 @@ pub(super) fn respond(
 ) -> InteractionResponse {
     let chosen = data.values.first().map(String::as_str);
     let Some((action, state)) = data.custom_id.split_once(':') else {
-        return Reply::private("This button is not known.").into_response();
+        return Reply::private("This button has expired. Run the command again.").into_response();
     };
     match action {
         "explain" => privately(lookup::explain(bot, Some(state))),
@@ -30,7 +30,7 @@ pub(super) fn respond(
         "pick" => recommend::next(bot, state, chosen).into_update(),
         UNFOLLOW => privately(follow::stop(bot, run::author(interaction), Some(state))),
         "delete" => delete(bot, interaction, state),
-        _ => Reply::private("This button is not known.").into_response(),
+        _ => Reply::private("This button has expired. Run the command again.").into_response(),
     }
 }
 

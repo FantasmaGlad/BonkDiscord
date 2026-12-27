@@ -32,6 +32,10 @@ pub(crate) fn foreign(text: &str, limit: usize) -> String {
     notes(&text, limit)
 }
 
+pub(crate) fn count(number: usize, one: &str, many: &str) -> String {
+    format!("{number} {}", if number == 1 { one } else { many })
+}
+
 pub(crate) fn code_block(language: &str, text: &str) -> String {
     let safe = text.replace("```", &format!("`{HIDDEN_SPACE}`{HIDDEN_SPACE}`"));
     format!("```{language}\n{}\n```", safe.trim_end())
@@ -94,6 +98,12 @@ mod tests {
         assert_eq!(cut("short", 10), "short");
         assert_eq!(cut("first line\nsecond line", 18), "first line\n...");
         assert!(cut(&"\u{e9}".repeat(50), 20).chars().count() <= 20);
+    }
+
+    #[test]
+    fn one_is_singular() {
+        assert_eq!(count(1, "image", "images"), "1 image");
+        assert_eq!(count(0, "image", "images"), "0 images");
     }
 
     #[test]

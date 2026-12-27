@@ -18,7 +18,8 @@ use crate::interaction::run::run;
 use crate::moment::hour_now;
 use crate::reply::{Reply, flags};
 
-const EMPTY: &str = "A command is expected, such as `@Bonk list --all`. `/help` shows the rest.";
+const EMPTY: &str =
+    "Write a command after the mention, such as `@Bonk list --all`. `/help` lists the others.";
 
 pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool>) {
     let mut shard = Shard::with_config(ShardId::ONE, configure(token));

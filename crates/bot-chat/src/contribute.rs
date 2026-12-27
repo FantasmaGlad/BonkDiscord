@@ -45,7 +45,7 @@ fn digest(topic: &Topic) -> i64 {
 
 fn title(topic: &Topic) -> String {
     let title = format!(
-        "{} {}: {}",
+        "{} #{}: {}",
         topic.key.repository, topic.key.number, topic.title
     );
     title.chars().take(TITLE).collect()

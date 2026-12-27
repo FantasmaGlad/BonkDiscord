@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 FantasmaGlad
 name: Bug report
-description: The bot answers wrongly or fails.
+description: The bot or its site answers wrongly or fails.
 labels: [bug]
 body:
   - type: input
     id: command
     attributes:
-      label: Command
-      description: The command sent, and the simulated machine.
+      label: Command or page
+      description: The command sent and the simulated machine, or the address of the page.
     validations:
       required: true
   - type: textarea

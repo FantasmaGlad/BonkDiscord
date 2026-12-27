@@ -15,7 +15,7 @@ pub enum Edition {
 
 impl Edition {
     pub const ALL: [(Self, &'static str, &'static str); 2] = [
-        (Self::Window, "gui", "Window and command line"),
+        (Self::Window, "gui", "Graphical app and command line"),
         (Self::CommandLine, "cli", "Command line only"),
     ];
 

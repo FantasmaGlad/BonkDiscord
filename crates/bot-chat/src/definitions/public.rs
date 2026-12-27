@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::build::{FILE, MEMBER, NUMBER, TEXT, choices, option, slash, with};
 use super::catalog;
+use crate::settings::Settings;
 
 fn run(machines: &Machines) -> Value {
     let known = machines.all().iter();
@@ -36,7 +37,7 @@ fn edition() -> Value {
     let edition = option(
         TEXT,
         "edition",
-        "With the window, or the command line only",
+        "With the graphical app, or the command line only",
         false,
     );
     with(edition, "choices", choices(known))
@@ -50,13 +51,13 @@ fn download(setup: &Setup) -> Value {
     let cpus = choices(cpus.map(|(id, title)| (title.as_str(), id.as_str())));
     let cpu = option(
         TEXT,
-        "cpu",
-        "Its processor; without it, the usual one",
+        "arch",
+        "Its processor; the most common one by default",
         false,
     );
     slash(
         "download",
-        "Get the right file of the latest Bonk",
+        "Get a file of the latest Bonk release",
         vec![
             with(platform, "choices", platforms),
             with(cpu, "choices", cpus),
@@ -71,7 +72,7 @@ fn packages(setup: &Setup) -> Value {
     let manager = option(TEXT, "manager", "The package manager", true);
     slash(
         "packages",
-        "Get the commands that install Bonk, from nothing",
+        "Get the commands that add the repository and install Bonk",
         vec![with(manager, "choices", managers), edition()],
     )
 }
@@ -104,29 +105,38 @@ fn searched(name: &str, description: &str) -> Value {
     )
 }
 
-pub(super) fn commands(machines: &Machines, setup: &Setup, repositories: &[String]) -> Vec<Value> {
+pub(super) fn commands(machines: &Machines, setup: &Setup, settings: &Settings) -> Vec<Value> {
     let code = searched("code", "The code, such as E1003, or words of its title");
-    let file = option(FILE, "file", "The JSON file bonk diagnose prints", true);
+    let file = option(
+        FILE,
+        "file",
+        "The JSON file that bonk diagnose writes",
+        true,
+    );
     let member = option(MEMBER, "member", "The member to bonk", true);
     let simple = |name, description| slash(name, description, vec![]);
     let mut commands = vec![
         run(machines),
         simple("machines", "List the simulated machines and their files"),
-        slash("explain", "Explain an error code of Bonk", vec![code]),
+        slash("explain", "Explain a Bonk error code", vec![code]),
         simple("release", "Show the latest release of Bonk"),
         download(setup),
         packages(setup),
-        issue(repositories),
+        issue(&settings.repositories),
         slash(
-            "report",
-            "Read a report of bonk diagnose, shown to you alone",
+            "diagnose",
+            "Read the file bonk diagnose writes, shown to you alone",
             vec![file],
         ),
-        simple("server", "Get the invitation of the Bonk server"),
-        simple("invite", "Add this bot to another server"),
-        simple("help", "Show what this bot does"),
+        simple("help", "List the commands of this bot"),
         slash("bonk", "Bonk a member", vec![member]),
     ];
+    if settings.invite.is_some() {
+        commands.push(simple("invite", "Get the invitation to the Bonk server"));
+    }
+    if settings.installable {
+        commands.push(simple("add", "Add this bot to your server"));
+    }
     commands.splice(3..3, catalog::commands());
     commands
 }

@@ -161,7 +161,7 @@ impl Bot {
         let commands = crate::commands(
             self.simulator.machines(),
             &self.knowledge.setup,
-            &self.settings.repositories,
+            &self.settings,
         )?;
         self.http
             .interaction(self.settings.application)

@@ -16,12 +16,12 @@ const MAX_BYTES: u64 = 2 << 20;
 pub(super) async fn read(bot: &Bot, author: u64, data: &CommandData) -> Reply {
     let content = match attachment::read(bot, author, data, MAX_BYTES).await {
         Ok(Some(content)) => content,
-        Ok(None) => return Reply::private("A file is expected."),
+        Ok(None) => return Reply::private("Attach the file that `bonk diagnose` writes."),
         Err(refusal) => return *refusal,
     };
     match Report::parse(&content) {
         Ok(report) => summarize(bot, &report),
-        Err(error) => Reply::private(format!("Not readable: {error}.")),
+        Err(error) => Reply::private(format!("This is no file of `bonk diagnose`: {error}.")),
     }
 }
 
@@ -51,7 +51,8 @@ fn summarize(bot: &Bot, report: &Report) -> Reply {
         shown.push('\n');
     }
     if report.hidden > 0 {
-        let _ = writeln!(shown, "{} other disks are not shown.", report.hidden);
+        let others = text::count(report.hidden, "other disk is", "other disks are");
+        let _ = writeln!(shown, "{others} not shown.");
     }
     if let Some(error) = &report.error {
         let _ = writeln!(shown, "Enumeration failed: {}", text::cut(error, 200));

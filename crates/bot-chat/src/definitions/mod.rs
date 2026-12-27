@@ -11,6 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 use twilight_model::application::command::Command;
 
+use crate::settings::Settings;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatCommand {
     pub name: String,
@@ -21,10 +23,10 @@ pub struct ChatCommand {
 pub fn commands(
     machines: &Machines,
     setup: &Setup,
-    repositories: &[String],
+    settings: &Settings,
 ) -> Result<Vec<Command>, serde_json::Error> {
     let menus = ["Run with Bonk", "Explain error codes", "Check hashes"].map(build::on_message);
-    public::commands(machines, setup, repositories)
+    public::commands(machines, setup, settings)
         .into_iter()
         .chain(menus)
         .map(serde_json::from_value)
@@ -32,9 +34,9 @@ pub fn commands(
 }
 
 #[must_use]
-pub fn listing(machines: &Machines, setup: &Setup) -> Vec<ChatCommand> {
+pub fn listing(machines: &Machines, setup: &Setup, settings: &Settings) -> Vec<ChatCommand> {
     let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
-    public::commands(machines, setup, &[])
+    public::commands(machines, setup, settings)
         .into_iter()
         .map(|command| ChatCommand {
             name: text(&command, "name"),

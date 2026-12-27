@@ -30,13 +30,15 @@ pub(super) async fn read(
     };
     if attachment.size > limit {
         return Err(refuse(&format!(
-            "The file is {} at most.",
+            "The file is larger than {}.",
             text::size(limit)
         )));
     }
     let url = attachment.url.clone();
     if !HOSTS.iter().any(|host| url.starts_with(host)) {
-        return Err(refuse("The file is not on Discord."));
+        return Err(refuse(
+            "The file is not hosted by Discord. Attach it to the command.",
+        ));
     }
     if let Some(refusal) = bot.refusal(author) {
         return Err(Box::new(refusal));
@@ -45,11 +47,11 @@ pub(super) async fn read(
         Ok(Ok(content)) => Ok(Some(content)),
         Ok(Err(error)) => {
             tracing::warn!(%error, "a file is not downloaded");
-            Err(refuse("Discord does not give the file. Send it again."))
+            Err(refuse("Discord did not return the file. Send it again."))
         }
         Err(error) => {
             tracing::error!(%error, "a download failed");
-            Err(refuse("The file is not read. The failure is recorded."))
+            Err(refuse("The file could not be read. Send it again."))
         }
     }
 }
