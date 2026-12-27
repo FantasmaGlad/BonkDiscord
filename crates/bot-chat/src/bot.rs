@@ -109,6 +109,7 @@ pub struct Bot {
     pub(crate) lookups: Limiter,
     pub(crate) forum: tokio::sync::Mutex<()>,
     connected: AtomicBool,
+    greeted: Notify,
 }
 
 impl Bot {
@@ -127,6 +128,7 @@ impl Bot {
             lookups: Limiter::new(15, Duration::from_secs(150)),
             forum: tokio::sync::Mutex::new(()),
             connected: AtomicBool::new(false),
+            greeted: Notify::new(),
         }
     }
 
@@ -135,8 +137,18 @@ impl Bot {
         self.connected.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn set_connected(&self, connected: bool) {
+    pub fn set_connected(&self, connected: bool) {
         self.connected.store(connected, Ordering::Relaxed);
+        if connected {
+            self.greeted.notify_one();
+        }
+    }
+
+    pub async fn connects_within(&self, patience: Duration) -> bool {
+        self.is_connected()
+            || tokio::time::timeout(patience, self.greeted.notified())
+                .await
+                .is_ok()
     }
 
     pub async fn register_commands(&self) -> Result<(), twilight_http::Error> {
