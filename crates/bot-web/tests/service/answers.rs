@@ -89,6 +89,25 @@ async fn an_issue_is_read_on_github() -> Result<(), Fault> {
     assert!(text(&answer).contains("Issue, open, by ada"), "{answer}");
     let answer = service.interact(&ask(8)).await?;
     assert!(text(&answer).contains("no issue or pull request 8"));
+    for _ in 0..3 {
+        service.interact(&ask(7)).await?;
+    }
+    let answer = service.interact(&ask(7)).await?;
+    assert!(text(&answer).contains("Too many commands") && is_private(&answer));
+    Ok(())
+}
+
+#[tokio::test]
+async fn many_members_leave_github_to_the_hourly_pass() -> Result<(), Fault> {
+    let (_, service) = World::open("quota").await?;
+    let mut refused = 0;
+    for member in 1..=20 {
+        let options = json!([{"name": "number", "type": 4, "value": 8}]);
+        let data = json!({"id": "1", "type": 1, "name": "issue", "options": options});
+        let answer = service.interact(&interaction(member, 2, "0", data)).await?;
+        refused += u32::from(text(&answer).contains("read too often"));
+    }
+    assert_eq!(refused, 5);
     Ok(())
 }
 

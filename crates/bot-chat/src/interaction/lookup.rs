@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::fmt::Write as _;
+use std::time::Instant;
 
 use bot_github::{ClientError, Kind, Topic};
 use bot_knowledge::{ErrorCode, Image};
@@ -146,7 +147,7 @@ pub(super) fn install(bot: &Bot, system: Option<&str>) -> Reply {
     }
 }
 
-pub(super) async fn issue(bot: &Bot, options: &Options<'_>) -> Reply {
+pub(super) async fn issue(bot: &Bot, author: u64, options: &Options<'_>) -> Reply {
     let repository = options.text("repository").unwrap_or(&bot.settings.product);
     if !bot
         .settings
@@ -159,6 +160,12 @@ pub(super) async fn issue(bot: &Bot, options: &Options<'_>) -> Reply {
     let Some(number) = options.number("number") else {
         return Reply::private("A number is expected.");
     };
+    if let Some(refusal) = bot.refusal(author) {
+        return refusal;
+    }
+    if bot.lookups.admit(0, Instant::now()).is_err() {
+        return Reply::private("GitHub is read too often. Try again in a few minutes.");
+    }
     match bot.github.topic(repository, number).await {
         Ok(topic) => Reply::public(describe_topic(&topic)).link("Open on GitHub", &topic.url),
         Err(ClientError::NotFound) => Reply::private(format!(

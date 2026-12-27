@@ -5,26 +5,37 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-const BURST: u32 = 5;
-const REFILL: Duration = Duration::from_secs(6);
 const TRACKED: usize = 10_000;
 
-#[derive(Default)]
-pub(crate) struct Limiter(Mutex<HashMap<u64, Instant>>);
+pub(crate) struct Limiter {
+    allowance: Duration,
+    refill: Duration,
+    busy_until: Mutex<HashMap<u64, Instant>>,
+}
 
 impl Limiter {
+    pub(crate) fn new(burst: u32, refill: Duration) -> Self {
+        Self {
+            allowance: refill * burst.saturating_sub(1),
+            refill,
+            busy_until: Mutex::default(),
+        }
+    }
+
     pub(crate) fn admit(&self, member: u64, now: Instant) -> Result<(), Duration> {
-        let mut busy_until = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut busy_until = self
+            .busy_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if busy_until.len() >= TRACKED {
             busy_until.retain(|_, until| *until > now);
         }
         let until = busy_until.entry(member).or_insert(now);
         let start = (*until).max(now);
-        let allowance = REFILL * (BURST - 1);
-        if start > now + allowance {
-            return Err(start - now - allowance);
+        if start > now + self.allowance {
+            return Err(start - now - self.allowance);
         }
-        *until = start + REFILL;
+        *until = start + self.refill;
         Ok(())
     }
 }
@@ -33,11 +44,13 @@ impl Limiter {
 mod tests {
     use super::*;
 
+    const REFILL: Duration = Duration::from_secs(6);
+
     #[test]
     fn a_burst_passes_then_waits() {
-        let limiter = Limiter::default();
+        let limiter = Limiter::new(5, REFILL);
         let now = Instant::now();
-        for _ in 0..BURST {
+        for _ in 0..5 {
             assert_eq!(limiter.admit(1, now), Ok(()));
         }
         assert_eq!(limiter.admit(1, now), Err(REFILL));
