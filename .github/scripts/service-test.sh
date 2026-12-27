@@ -7,6 +7,8 @@ DEB=$(realpath "${1:?usage: service-test.sh <package>}")
 ROOT=$(git rev-parse --show-toplevel)
 EXAMPLE=d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
 UNIT=bonk-discord.service
+UPDATER=bonk-discord-update.service
+PROGRAMS=/usr/lib/bonk-discord
 VERSION=$(dpkg-deb -f "$DEB" Version)
 WATCHDOG=75
 
@@ -30,6 +32,12 @@ for name in discord-token github-webhook alert-url; do
 done
 printf '[Service]\nIPAddressDeny=any\nIPAddressAllow=localhost\n' \
   | sudo install -D -m 644 /dev/stdin "/etc/systemd/system/$UNIT.d/offline.conf"
+{
+  cat /etc/bonk-discord/config.toml
+  printf '\n[paths]\nprograms = "%s"\ndata = "/usr/share/bonk-discord"\nstate = "/tmp"\nruntime = "/tmp"\n' "$PROGRAMS"
+} | sudo install -m 644 /dev/stdin /etc/bonk-discord/rehearsal.toml
+printf '[Service]\nExecStart=\nExecStart=/usr/sbin/runuser -u nobody -- %s/bonk-discord check --config /etc/bonk-discord/rehearsal.toml\n' "$PROGRAMS" \
+  | sudo install -D -m 644 /dev/stdin "/etc/systemd/system/$UPDATER.d/rehearsal.conf"
 sudo systemctl daemon-reload
 
 complaints=$(systemd-analyze verify /usr/lib/systemd/system/bonk-discord*.{service,timer} 2>&1 | grep bonk-discord || true)
@@ -37,6 +45,10 @@ complaints=$(systemd-analyze verify /usr/lib/systemd/system/bonk-discord*.{servi
 systemd-analyze security --threshold=30 "$UNIT" > /dev/null || fail "the service is less confined"
 systemd-analyze security --threshold=30 bonk-discord-watch.service > /dev/null || fail "the watch is less confined"
 systemd-analyze security --threshold=66 bonk-discord-update.service > /dev/null || fail "the updater is less confined"
+
+sudo systemctl start "$UPDATER" || { sudo journalctl -u "$UPDATER" --no-pager -o cat | tail -n 20 >&2; fail "the updater cannot rehearse a version"; }
+sudo rm "/etc/systemd/system/$UPDATER.d/rehearsal.conf" /etc/bonk-discord/rehearsal.toml
+sudo systemctl daemon-reload
 
 sudo systemctl start "$UNIT" || fail "the service does not start without a network"
 sleep "$WATCHDOG"
