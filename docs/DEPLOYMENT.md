@@ -23,6 +23,14 @@ sudo systemd-creds encrypt --name=discord-token - \
 
 `/etc/bonk-discord/config.toml` follows `/usr/share/doc/bonk-discord/config.example.toml`. It holds the public key of the application and the identifiers of the server, its channels and its roles.
 
+On a host whose IPv6 is blocked, such as by a VPN that carries IPv4 only, the service is kept to IPv4 with `systemctl edit bonk-discord`:
+
+```ini
+[Service]
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+```
+
 ## Install
 
 ```bash

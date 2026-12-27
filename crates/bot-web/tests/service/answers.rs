@@ -10,7 +10,10 @@ use crate::world::World;
 
 const CATALOG: &str = r#"{"images":[{"id":"debian-13-x86_64","name":"Debian","family":"debian","version":"13",
     "arch":"x86_64","edition":"netinst","channel":"stable","note":"Needs a network.","released":"2026-01-01",
-    "homepage":"https://www.debian.org","url":"https://example.org/debian.iso","sha256":"ab","size_bytes":700000000,"usb_boot":false}]}"#;
+    "homepage":"https://www.debian.org","url":"https://example.org/debian.iso","sha256":"ab","size_bytes":700000000,"usb_boot":false},
+    {"id":"windows-11-x86_64","name":"Windows","family":"windows","version":"11 retail","arch":"x86_64","edition":null,
+    "channel":"stable","note":null,"released":"2021-10-05","homepage":"https://www.microsoft.com/windows/",
+    "official_page":"https://www.microsoft.com/software-download/windows11","usb_boot":true}]}"#;
 
 #[tokio::test]
 async fn every_lookup_answers() -> Result<(), Fault> {
@@ -53,6 +56,11 @@ async fn an_image_of_the_catalog_is_shown() -> Result<(), Fault> {
     ] {
         assert!(text(&answer).contains(expected), "{expected}: {answer}");
     }
+    let answer = service
+        .interact(&command(1, "image", &[("name", "windows 11")]))
+        .await?;
+    assert!(text(&answer).contains("page of its publisher"), "{answer}");
+    assert!(answer.to_string().contains("software-download/windows11"));
     let answer = service
         .interact(&command(1, "image", &[("name", "plan9")]))
         .await?;

@@ -23,3 +23,13 @@ if dpkg-deb --contents "$DEB" | grep -vE ' (root/root|0/0) '; then
   echo "a file does not belong to root" >&2
   exit 1
 fi
+
+dpkg-deb --control "$DEB" "$WORK/control"
+for unit in bonk-discord.service bonk-discord-update.timer bonk-discord-watch.timer; do
+  grep -q "deb-systemd-helper enable .*$unit" "$WORK/control/postinst" || { echo "$unit is not enabled" >&2; exit 1; }
+done
+if grep -E 'deb-systemd-invoke .*(update|watch)' "$WORK/control/postinst" \
+  || [ "$(grep -c 'deb-systemd-invoke stop' "$WORK/control/prerm")" != "$(grep -c ' = remove ' "$WORK/control/prerm")" ]; then
+  echo "an upgrade would stop its own updater" >&2
+  exit 1
+fi

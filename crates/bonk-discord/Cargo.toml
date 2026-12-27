@@ -53,6 +53,7 @@ assets = [
     ["../../deploy/config.example.toml", "usr/share/doc/bonk-discord/", "644"],
     ["../../target/THIRD-PARTY-NOTICES.txt", "usr/share/doc/bonk-discord/", "644"],
 ]
+maintainer-scripts = "../../deploy/debian"
 systemd-units = [
     { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord", enable = true, start = true, restart-after-upgrade = true },
     { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord-update", enable = true, start = false, restart-after-upgrade = false, stop-on-upgrade = false },
