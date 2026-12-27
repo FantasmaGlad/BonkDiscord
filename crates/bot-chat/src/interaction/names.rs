@@ -80,6 +80,13 @@ mod tests {
             "roles": {"releases": "7"}
         }))?;
         let sent = crate::commands(&machines, &setup, &settings)?;
+        for command in &sent.everywhere {
+            let on_servers_only = command.name == "setup";
+            let places = command.contexts.as_ref().map_or(0, Vec::len);
+            let installs = command.integration_types.as_ref().map_or(0, Vec::len);
+            let expected = if on_servers_only { (1, 1) } else { (3, 2) };
+            assert_eq!((places, installs), expected, "{}", command.name);
+        }
         let mut sent: Vec<&str> = sent
             .everywhere
             .iter()

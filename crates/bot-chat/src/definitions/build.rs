@@ -57,15 +57,20 @@ pub(super) fn chosen<'a>(
     with(base, "choices", known.collect())
 }
 
+fn everywhere(mut base: Value) -> Value {
+    base["version"] = json!("1");
+    base["contexts"] = json!([0, 1, 2]);
+    base["integration_types"] = json!([0, 1]);
+    base
+}
+
 pub(super) fn slash(name: &str, options: Vec<Value>) -> Value {
-    let base =
-        json!({ "type": 1, "name": name, "options": options, "version": "1", "contexts": [0] });
+    let base = everywhere(json!({ "type": 1, "name": name, "options": options }));
     described(base, &format!("command.{name}"))
 }
 
 pub(super) fn on_message(name: &str) -> Value {
-    json!({ "type": 3, "name": name, "description": "", "version": "1",
-        "contexts": [0, 1, 2], "integration_types": [0, 1] })
+    everywhere(json!({ "type": 3, "name": name, "description": "" }))
 }
 
 pub(super) fn for_managers(mut base: Value) -> Value {
