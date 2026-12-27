@@ -10,7 +10,7 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use bot_chat::Limiter;
+use bot_core::Limiter;
 use serde_json::json;
 
 use crate::Shared;

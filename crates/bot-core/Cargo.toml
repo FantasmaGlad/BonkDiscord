@@ -1,0 +1,22 @@
+[package]
+name = "bot-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bot-catalog.workspace = true
+bot-github.workspace = true
+bot-knowledge.workspace = true
+time = "0.3.55"
+tokio = { version = "1", features = ["rt", "time"] }
+tracing = "0.1.45"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "time"] }

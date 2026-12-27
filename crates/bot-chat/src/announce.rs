@@ -5,9 +5,9 @@ use bot_github::{Release, Topic};
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 
 use crate::bot::Bot;
-use crate::health::Component;
-use crate::moment;
 use crate::text;
+use bot_core::Component;
+use bot_core::moment;
 
 const NOTES: usize = 1400;
 const TECHNICAL: &str = "## Provenance";

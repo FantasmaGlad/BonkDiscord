@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use bot_chat::{Knowledge, commands};
+use bot_chat::commands;
+use bot_core::Knowledge;
 use bot_simulation::{Script, Simulator};
 use bot_web::PublicKey;
 

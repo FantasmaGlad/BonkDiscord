@@ -6,7 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bot_chat::{Bot, Parts, hour_now, listen};
+use bot_chat::{Bot, Parts, listen};
+use bot_core::moment::hour_now;
 use bot_store::Store;
 use bot_web::{Hashes, PublicKey, Site, router, visitors};
 use sha2::{Digest, Sha256};

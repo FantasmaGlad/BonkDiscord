@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use bot_chat::moment;
+use bot_core::moment;
 use bot_github::Event;
 use serde_json::{Value, json};
 

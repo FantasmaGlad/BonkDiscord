@@ -14,6 +14,7 @@ workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 bot-catalog.workspace = true
 bot-chat.workspace = true
+bot-core.workspace = true
 bot-github.workspace = true
 bot-knowledge.workspace = true
 bot-simulation.workspace = true

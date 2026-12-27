@@ -4,7 +4,7 @@
 use std::fs;
 use std::num::NonZero;
 
-use bot_chat::Knowledge;
+use bot_core::Knowledge;
 use bot_knowledge::{Bonk, Codes, Examples, Reference, Setup};
 use bot_simulation::{COMMANDS, Capacity, Machines, Sandbox, Simulator};
 

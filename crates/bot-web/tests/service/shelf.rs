@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use bot_chat::moment;
+use bot_core::moment;
 use serde_json::{Value, json};
 
 pub fn image(id: usize, family: &str, version: &str, arch: &str) -> Value {

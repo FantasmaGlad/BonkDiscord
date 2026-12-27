@@ -15,8 +15,8 @@ use twilight_model::gateway::presence::{Activity, ActivityType, MinimalActivity,
 
 use crate::bot::Bot;
 use crate::interaction::run::run;
-use crate::moment::hour_now;
 use crate::reply::{Reply, flags};
+use bot_core::moment::hour_now;
 
 const EMPTY: &str =
     "Write a command after the mention, such as `@Bonk list --all`. `/help` lists the others.";

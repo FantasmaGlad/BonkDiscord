@@ -4,7 +4,7 @@
 use crate::support::{Fault, INVITE, SECRET, Service, command, hex, service};
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
-use bot_chat::moment;
+use bot_core::moment;
 use bot_store::Incident;
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
