@@ -4,15 +4,7 @@
 use bot_catalog::Field;
 use serde_json::{Value, json};
 
-use super::build::{FILE, NUMBER, TEXT, option, slash, with};
-
-fn searched(name: &str, description: &str, required: bool) -> Value {
-    with(
-        option(TEXT, name, description, required),
-        "autocomplete",
-        json!(true),
-    )
-}
+use super::build::{FILE, NUMBER, TEXT, option, searched, slash, with};
 
 fn filter(field: Field, name: &str) -> Value {
     let description = match field {

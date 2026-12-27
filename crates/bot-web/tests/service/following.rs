@@ -51,9 +51,14 @@ async fn a_post_follows_its_issue_until_it_closes() -> Result<(), Fault> {
     );
     assert!(calls.contains(&"PATCH /channels/77/messages/77".to_owned()));
 
-    bot.github_event(event("closed", "issue", &issue("Keep awake", "closed"))?)
-        .await;
-    let calls = world.take();
+    world.fail("PATCH /channels/77", 500, 0);
+    let closed = event("closed", "issue", &issue("Keep awake", "closed"))?;
+    bot.github_event(closed.clone()).await;
+    world.repair("PATCH /channels/77");
+    bot.github_event(closed).await;
+    let mut calls = world.take();
+    assert_eq!(calls.len(), 3, "told once, archived twice: {calls:?}");
+    calls.remove(1);
     assert_eq!(calls[0].1["content"], "Closed on GitHub.");
     assert_eq!(calls[1].1, json!({"archived": true, "locked": true}));
     assert!(bot.store.posts().is_empty());
