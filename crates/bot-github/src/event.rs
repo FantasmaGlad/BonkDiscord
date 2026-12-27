@@ -6,6 +6,16 @@ use serde::Deserialize;
 use crate::topic::{Kind, RawTopic, Topic};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Asset {
+    pub name: String,
+    pub browser_download_url: String,
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub digest: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Release {
     pub tag_name: String,
     #[serde(default)]
@@ -13,6 +23,8 @@ pub struct Release {
     #[serde(default)]
     pub body: Option<String>,
     pub html_url: String,
+    #[serde(default)]
+    pub assets: Vec<Asset>,
     #[serde(default)]
     pub draft: bool,
     #[serde(default)]

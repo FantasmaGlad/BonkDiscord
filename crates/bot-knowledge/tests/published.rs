@@ -4,7 +4,7 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use bot_knowledge::{Bonk, Codes, Install, Reference, Report};
+use bot_knowledge::{Bonk, Codes, Edition, Reference, Report, Setup};
 
 type Checked = Result<(), Box<dyn Error>>;
 
@@ -51,10 +51,27 @@ fn a_report_is_summarized_without_virtual_disks() -> Checked {
     Ok(())
 }
 
+const PACKAGES: &str = include_str!("../../../data/packages.toml");
+const DOWNLOADS: &str = include_str!("../../../data/downloads.toml");
+
 #[test]
-fn the_install_guides_are_readable() -> Checked {
-    let install = Install::parse(include_str!("../../../data/install.toml"))?;
-    assert!(install.guides.len() >= 5);
-    assert!(install.guides.iter().all(|g| !g.command.trim().is_empty()));
+fn every_manager_installs_from_nothing() -> Checked {
+    let setup = Setup::parse(PACKAGES, DOWNLOADS)?;
+    for package in &setup.packages {
+        let commands = package.commands(Edition::CommandLine).ok_or("no command")?;
+        assert!(!commands.trim().is_empty(), "{}", package.id);
+    }
+    let apt = setup.package("apt").ok_or("no apt")?;
+    let window = apt.commands(Edition::Window).ok_or("no window")?;
+    assert!(window.contains("signed-by=") && window.ends_with("sudo apt install bonk"));
+    let script = setup.package("script").ok_or("no script")?;
+    assert!(script.commands(Edition::Window).is_none());
     Ok(())
+}
+
+#[test]
+fn a_download_without_its_usual_file_is_refused() {
+    let wrong = DOWNLOADS.replacen("cpu = \"x86_64\"", "cpu = \"sparc\"", 1);
+    assert!(Setup::parse(PACKAGES, &wrong).is_err());
+    assert!(Setup::parse(PACKAGES, DOWNLOADS).is_ok());
 }

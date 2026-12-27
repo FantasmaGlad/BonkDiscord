@@ -24,7 +24,7 @@ pub(crate) async fn check(config: Config) -> Result<(), Fault> {
     }
     let expected = commands(
         simulator.machines(),
-        &knowledge.install,
+        &knowledge.setup,
         &config.discord.repositories,
     );
     if expected.len() < 10 {

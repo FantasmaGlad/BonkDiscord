@@ -25,11 +25,21 @@ async fn every_lookup_answers() -> Result<(), Fault> {
         ("explain", options("code", "e3006"), "**E3006"),
         ("explain", options("code", "E9999"), "No error code"),
         (
-            "install",
-            options("system", "debian"),
+            "packages",
+            options("manager", "apt"),
             "sudo apt install bonk",
         ),
-        ("install", options("system", "none"), "Every system is on"),
+        (
+            "packages",
+            options("manager", "script"),
+            "window is not published there",
+        ),
+        (
+            "packages",
+            options("manager", "none"),
+            "Every package manager is on",
+        ),
+        ("download", options("platform", "debian"), "not loaded"),
         ("release", vec![], "not loaded"),
         ("image", options("name", "debian"), "not loaded"),
         ("issue", options("repository", "secret"), "not followed"),
@@ -228,5 +238,73 @@ async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
         answer_mention(&service.bot, &ignored).await;
     }
     assert!(world.names().is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn invitations_are_given_once_open() -> Result<(), Fault> {
+    let closed = service("closed-invitations").await?;
+    for (name, expected) in [("server", "not open yet"), ("invite", "Bonk server only")] {
+        let answer = closed.interact(&command(1, name, &[])).await?;
+        assert!(
+            text(&answer).contains(expected) && is_private(&answer),
+            "{answer}"
+        );
+    }
+    let open = service("open-invitations").await?;
+    let answer = open.interact(&command(1, "server", &[])).await?;
+    assert!(text(&answer).contains("https://example.org/join") && !is_private(&answer));
+    let answer = open.interact(&command(1, "invite", &[])).await?;
+    let link = answer["data"]["components"][0]["components"][0]["url"].as_str();
+    assert_eq!(
+        link,
+        Some(
+            "https://discord.com/oauth2/authorize?client_id=100&permissions=52224&scope=bot+applications.commands"
+        )
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_download_is_a_file_of_the_latest_release() -> Result<(), Fault> {
+    let (world, service) = World::open("download").await?;
+    let asset = |name: &str| json!({"name": name, "size": 9_000_000, "digest": "sha256:ab", "browser_download_url": format!("https://example.org/{name}")});
+    let assets = [
+        asset("bonk_2.0.0-1_amd64.deb"),
+        asset("bonk-cli_2.0.0-1_arm64.deb"),
+        asset("bonk-2.0.0-macos-universal.dmg"),
+    ];
+    let release =
+        json!({"tag_name": "v2.0.0", "html_url": "https://example.org/r", "assets": assets});
+    world.github("repos/nobody/Bonk/releases/latest", release);
+    service.bot.refresh_release().await;
+    for (options, file) in [
+        (vec![("platform", "debian")], "bonk_2.0.0-1_amd64.deb"),
+        (
+            vec![
+                ("platform", "debian"),
+                ("cpu", "aarch64"),
+                ("edition", "cli"),
+            ],
+            "bonk-cli_2.0.0-1_arm64.deb",
+        ),
+        (
+            vec![("platform", "macos")],
+            "bonk-2.0.0-macos-universal.dmg",
+        ),
+    ] {
+        let answer = service.interact(&command(1, "download", &options)).await?;
+        let link = &answer["data"]["components"][0]["components"][0]["url"];
+        assert_eq!(
+            link,
+            &json!(format!("https://example.org/{file}")),
+            "{answer}"
+        );
+        assert!(text(&answer).contains("SHA-256 `ab`") && text(&answer).contains("9.0 MB"));
+    }
+    let absent = [("platform", "debian"), ("cpu", "universal")];
+    let answer = service.interact(&command(1, "download", &absent)).await?;
+    assert!(is_private(&answer) && text(&answer).contains("These exist"));
+    assert!(answer.to_string().contains("bonk_2.0.0-1_amd64.deb"));
     Ok(())
 }

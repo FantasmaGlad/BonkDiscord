@@ -1,0 +1,134 @@
+[cpus]
+x86_64 = "x86_64: most PCs"
+aarch64 = "ARM64: Raspberry Pi, Apple silicon, phones"
+i686 = "x86: old 32-bit PCs"
+riscv64 = "RISC-V"
+universal = "Universal: any Mac"
+
+[[downloads]]
+id = "debian"
+title = "Debian, Ubuntu, Mint"
+cpu = "x86_64"
+
+[downloads.app]
+x86_64 = "bonk_{version}-1_amd64.deb"
+aarch64 = "bonk_{version}-1_arm64.deb"
+i686 = "bonk_{version}-1_i386.deb"
+riscv64 = "bonk_{version}-1_riscv64.deb"
+
+[downloads.cli]
+x86_64 = "bonk-cli_{version}-1_amd64.deb"
+aarch64 = "bonk-cli_{version}-1_arm64.deb"
+i686 = "bonk-cli_{version}-1_i386.deb"
+riscv64 = "bonk-cli_{version}-1_riscv64.deb"
+
+[[downloads]]
+id = "fedora"
+title = "Fedora, RHEL, openSUSE"
+cpu = "x86_64"
+
+[downloads.app]
+x86_64 = "bonk-{version}-1.x86_64.rpm"
+aarch64 = "bonk-{version}-1.aarch64.rpm"
+i686 = "bonk-{version}-1.i686.rpm"
+riscv64 = "bonk-{version}-1.riscv64.rpm"
+
+[downloads.cli]
+x86_64 = "bonk-cli-{version}-1.x86_64.rpm"
+aarch64 = "bonk-cli-{version}-1.aarch64.rpm"
+i686 = "bonk-cli-{version}-1.i686.rpm"
+riscv64 = "bonk-cli-{version}-1.riscv64.rpm"
+
+[[downloads]]
+id = "arch"
+title = "Arch, Manjaro"
+cpu = "x86_64"
+
+[downloads.app]
+x86_64 = "bonk-{version}-1-x86_64.pkg.tar.zst"
+aarch64 = "bonk-{version}-1-aarch64.pkg.tar.zst"
+i686 = "bonk-{version}-1-pentium4.pkg.tar.zst"
+riscv64 = "bonk-{version}-1-riscv64.pkg.tar.zst"
+
+[downloads.cli]
+x86_64 = "bonk-cli-{version}-1-x86_64.pkg.tar.zst"
+aarch64 = "bonk-cli-{version}-1-aarch64.pkg.tar.zst"
+i686 = "bonk-cli-{version}-1-pentium4.pkg.tar.zst"
+riscv64 = "bonk-cli-{version}-1-riscv64.pkg.tar.zst"
+
+[[downloads]]
+id = "linux"
+title = "Another Linux, archive"
+cpu = "x86_64"
+
+[downloads.app]
+x86_64 = "bonk-{version}-linux-x86_64.tar.gz"
+aarch64 = "bonk-{version}-linux-aarch64.tar.gz"
+i686 = "bonk-{version}-linux-i686.tar.gz"
+riscv64 = "bonk-{version}-linux-riscv64.tar.gz"
+
+[downloads.cli]
+x86_64 = "bonk-cli-{version}-linux-x86_64.tar.gz"
+aarch64 = "bonk-cli-{version}-linux-aarch64.tar.gz"
+i686 = "bonk-cli-{version}-linux-i686.tar.gz"
+riscv64 = "bonk-cli-{version}-linux-riscv64.tar.gz"
+
+[[downloads]]
+id = "windows"
+title = "Windows 10 or later"
+cpu = "x86_64"
+
+[downloads.app]
+x86_64 = "bonk-{version}-windows-x86_64-setup.exe"
+aarch64 = "bonk-{version}-windows-aarch64-setup.exe"
+i686 = "bonk-{version}-windows-i686-setup.exe"
+
+[downloads.cli]
+x86_64 = "bonk-cli-{version}-windows-x86_64.zip"
+aarch64 = "bonk-cli-{version}-windows-aarch64.zip"
+i686 = "bonk-cli-{version}-windows-i686.zip"
+
+[[downloads]]
+id = "macos"
+title = "macOS 12 or later"
+cpu = "universal"
+
+[downloads.app]
+universal = "bonk-{version}-macos-universal.dmg"
+aarch64 = "bonk-{version}-macos-aarch64.dmg"
+x86_64 = "bonk-{version}-macos-x86_64.dmg"
+
+[downloads.cli]
+universal = "bonk-cli-{version}-macos-universal.tar.gz"
+aarch64 = "bonk-cli-{version}-macos-aarch64.tar.gz"
+x86_64 = "bonk-cli-{version}-macos-x86_64.tar.gz"
+
+[[downloads]]
+id = "freebsd"
+title = "FreeBSD 14 or later"
+cpu = "x86_64"
+
+[downloads.app]
+x86_64 = "bonk-{version}-freebsd-x86_64.pkg"
+aarch64 = "bonk-{version}-freebsd-aarch64.pkg"
+i686 = "bonk-{version}-freebsd-i686.pkg"
+riscv64 = "bonk-{version}-freebsd-riscv64.pkg"
+
+[downloads.cli]
+x86_64 = "bonk-cli-{version}-freebsd-x86_64.pkg"
+aarch64 = "bonk-cli-{version}-freebsd-aarch64.pkg"
+i686 = "bonk-cli-{version}-freebsd-i686.pkg"
+riscv64 = "bonk-cli-{version}-freebsd-riscv64.pkg"
+
+[[downloads]]
+id = "android"
+title = "Android 8 or later"
+cpu = "aarch64"
+
+[downloads.app]
+aarch64 = "bonk-{version}-android-arm64.apk"
+x86_64 = "bonk-{version}-android-x86_64.apk"
+
+[downloads.cli]
+aarch64 = "bonk-cli-{version}-android-aarch64.tar.gz"
+x86_64 = "bonk-cli-{version}-android-x86_64.tar.gz"

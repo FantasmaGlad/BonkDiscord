@@ -7,6 +7,6 @@ mod signature;
 mod topic;
 
 pub use client::{API, Client, ClientError};
-pub use event::{Event, Release};
+pub use event::{Asset, Event, Release};
 pub use signature::is_signed;
 pub use topic::{Kind, Topic, TopicKey};
