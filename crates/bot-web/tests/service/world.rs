@@ -109,15 +109,9 @@ fn discord(method: &Method, path: &str) -> Response {
             json!({"id": "77", "type": 11, "message": message("77", "77")})
         }
         ("POST", "/users/@me/channels") => json!({"id": "88", "type": 1}),
-        ("GET", "/channels/50/messages") => json!([
-            message("1700000000000000000", "50"),
-            message("1700000000000000001", "50")
-        ]),
         ("GET", path) if path.starts_with("/guilds/200/members/") => member(),
         ("PATCH", "/channels/77") => json!({"id": "77", "type": 11}),
-        ("PUT" | "DELETE", _) | ("POST", "/channels/50/messages/bulk-delete") => {
-            return StatusCode::NO_CONTENT.into_response();
-        }
+        ("DELETE", _) => return StatusCode::NO_CONTENT.into_response(),
         _ => message("99", "1"),
     };
     axum::Json(body).into_response()

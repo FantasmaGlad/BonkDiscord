@@ -18,7 +18,7 @@ struct Host {
 
 impl Host {
     fn prepare(name: &str, change: impl Fn(String) -> String) -> Result<Self, Box<dyn Error>> {
-        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("program-{name}"));
         if folder.exists() {
             fs::remove_dir_all(&folder)?;
         }
@@ -75,11 +75,24 @@ fn a_faulty_installation_fails_its_rehearsal() -> Checked {
     assert!(error(&key.run("check")?).contains("64 hexadecimal digits"));
     let machine = Host::prepare("machine", |config| config.replace("linux-laptop", "none"))?;
     assert!(error(&machine.run("check")?).contains("unknown machine: none"));
-    let option = Host::prepare("option", |config| format!("typo = 1\n{config}"))?;
-    assert!(error(&option.run("check")?).contains("unknown field"));
     let runner = Host::prepare("runner", |config| config)?;
     fs::write(runner.folder.join("programs/bot-runner"), "not a program")?;
     assert!(!runner.run("check")?.status.success());
+    Ok(())
+}
+
+#[test]
+fn a_key_of_another_version_is_named_and_does_not_stop_the_service() -> Checked {
+    let host = Host::prepare("other-version", |config| {
+        config.replace("bot_log = \"1\"", "bot_log = \"1\"\nmod_log = \"1\"")
+    })?;
+    let output = host.run("check")?;
+    assert!(output.status.success(), "{}", error(&output));
+    assert!(
+        error(&output).contains("discord.channels.mod_log"),
+        "{}",
+        error(&output)
+    );
     Ok(())
 }
 

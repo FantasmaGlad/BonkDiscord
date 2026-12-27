@@ -9,7 +9,6 @@ mod follow;
 mod hash;
 mod image;
 mod lookup;
-mod moderation;
 mod options;
 mod recommend;
 mod report;
@@ -34,12 +33,6 @@ const HEAD_START: Duration = Duration::from_millis(400);
 
 const PRIVATE: &[&str] = &[
     "report",
-    "warn",
-    "timeout",
-    "kick",
-    "ban",
-    "purge",
-    "contributor",
     "Explain error codes",
     "Check hashes",
     "recommend",
@@ -168,10 +161,7 @@ async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData)
         "invite" => ("invite", lookup::invite(bot)),
         "help" => ("help", lookup::help(bot)),
         "bonk" => ("bonk", lookup::bonk(interaction, &options)),
-        _ => (
-            "moderation",
-            moderation::act(bot, interaction, data, &options).await,
-        ),
+        _ => return Reply::private("This command is not known."),
     };
     bot.store.count(counted, hour_now());
     reply

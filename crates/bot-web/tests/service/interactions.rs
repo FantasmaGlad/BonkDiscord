@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use crate::support::{Fault, command, interaction, is_private, service, text};
+use crate::world::World;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use serde_json::json;
@@ -70,28 +71,18 @@ async fn refusals_are_private_and_bounded() -> Result<(), Fault> {
 }
 
 #[tokio::test]
-async fn moderation_needs_the_permission_and_spares_the_team() -> Result<(), Fault> {
-    let service = service("moderation").await?;
-    let data = |permissions: &str| {
-        json!({"id": "1", "type": 1, "name": "ban",
-            "options": [{"name": "member", "type": 6, "value": "9"}, {"name": "reason", "type": 3, "value": "spam"}],
-            "resolved": {"members": {"9": {"avatar": null, "communication_disabled_until": null, "flags": 0,
-                "joined_at": "2026-01-01T00:00:00.000000+00:00", "nick": null, "pending": false,
-                "permissions": permissions, "premium_since": null, "roles": []}}}})
+async fn a_button_removes_an_answer_for_its_author_only() -> Result<(), Fault> {
+    let (world, service) = World::open("remove").await?;
+    let press = |author| {
+        let data = json!({"component_type": 2, "custom_id": "delete:1"});
+        interaction(author, 3, "0", data)
     };
-    let answer = service.interact(&interaction(1, 2, "0", data("0"))).await?;
-    assert!(
-        text(&answer).contains("permission you do not have"),
-        "{answer}"
-    );
-    let moderator = (1_u64 << 40).to_string();
-    let answer = service
-        .interact(&interaction(1, 2, "4", data(&moderator)))
-        .await?;
-    assert!(
-        text(&answer).contains("not moderated by a command"),
-        "{answer}"
-    );
+    let answer = service.interact(&press(2)).await?;
+    assert!(text(&answer).contains("Only its author"), "{answer}");
+    assert_eq!(service.interact(&press(1)).await?["type"], 6);
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    let expected = "DELETE /webhooks/100/t/messages/@original".to_owned();
+    assert!(world.names().contains(&expected));
     Ok(())
 }
 
