@@ -53,13 +53,8 @@ fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> {
 }
 
 pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State> {
+    connection.execute_batch(include_str!("totals.sql"))?;
     prune(connection, hour)?;
-    let mut usage = Usage::default();
-    let mut statement = connection.prepare("SELECT hour, command, runs FROM usage")?;
-    let mut rows = statement.query([])?;
-    while let Some(row) = rows.next()? {
-        usage.restore(row.get(1)?, row.get(0)?, row.get(2)?);
-    }
     let follows = connection
         .prepare("SELECT member, system, arch FROM follows")?
         .query_map([], |row| {
@@ -81,13 +76,38 @@ pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State
         })?
         .collect::<Result<_, _>>()?;
     Ok(State {
-        usage,
+        usage: usage(connection)?,
         posts: posts(connection)?,
         announced: announced(connection)?,
         publications,
         follows,
         health: health(connection)?,
     })
+}
+
+fn usage(connection: &Connection) -> rusqlite::Result<Usage> {
+    let hours = connection
+        .prepare("SELECT hour, SUM(runs) FROM usage GROUP BY hour")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let totals = connection
+        .prepare("SELECT command, runs FROM totals")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let since: Option<u64> = mark(connection, "counting")?;
+    Ok(Usage::restore(
+        hours,
+        totals,
+        since.map(|minute| minute / 60),
+    ))
+}
+
+fn mark(connection: &Connection, name: &str) -> rusqlite::Result<Option<u64>> {
+    connection
+        .prepare("SELECT minute FROM marks WHERE name = ?1")?
+        .query_map([name], |row| row.get(0))?
+        .next()
+        .transpose()
 }
 
 fn posts(connection: &Connection) -> rusqlite::Result<HashMap<TopicId, Post>> {
@@ -115,13 +135,6 @@ fn announced(connection: &Connection) -> rusqlite::Result<HashSet<String>> {
 }
 
 fn health(connection: &Connection) -> rusqlite::Result<Health> {
-    let mark = |name: &str| {
-        connection
-            .prepare("SELECT minute FROM marks WHERE name = ?1")?
-            .query_map([name], |row| row.get(0))?
-            .next()
-            .transpose()
-    };
     let incidents = connection
         .prepare("SELECT component, started, ended FROM incidents ORDER BY started")?
         .query_map([], |row| {
@@ -141,8 +154,8 @@ fn health(connection: &Connection) -> rusqlite::Result<Health> {
         .query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?
         .collect::<Result<_, _>>()?;
     Ok(Health {
-        first: mark("first")?,
-        last: mark("last")?,
+        first: mark(connection, "first")?,
+        last: mark(connection, "last")?,
         minutes,
         latency,
         incidents,
@@ -165,11 +178,7 @@ fn run(transaction: &Transaction<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]
 
 pub(crate) fn apply(to: &Transaction<'_>, write: Write) -> Applied {
     match write {
-        Write::Count { command, hour } => run(
-            to,
-            "INSERT INTO usage VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET runs = runs + 1",
-            params![hour, command],
-        ),
+        Write::Count { command, hour } => count(to, command, hour),
         Write::Answered { hour, bound } => run(
             to,
             "INSERT INTO latency VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET answers = answers + 1",
@@ -185,6 +194,24 @@ pub(crate) fn apply(to: &Transaction<'_>, write: Write) -> Applied {
         Write::Catalog(write) => catalog(to, write),
         Write::Follow(write) => follow(to, write),
     }
+}
+
+fn count(to: &Transaction<'_>, command: &str, hour: u64) -> Applied {
+    run(
+        to,
+        "INSERT INTO usage VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET runs = runs + 1",
+        params![hour, command],
+    )?;
+    run(
+        to,
+        "INSERT INTO totals VALUES (?1, 1) ON CONFLICT DO UPDATE SET runs = runs + 1",
+        params![command],
+    )?;
+    run(
+        to,
+        "INSERT OR IGNORE INTO marks VALUES ('counting', ?1)",
+        params![hour * 60],
+    )
 }
 
 fn beat(to: &Transaction<'_>, minute: u64, up: bool) -> Applied {

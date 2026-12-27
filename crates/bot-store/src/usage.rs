@@ -8,19 +8,27 @@ pub(crate) const KEPT_HOURS: u64 = 24 * 90;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Usage {
     hours: BTreeMap<u64, u64>,
-    commands: BTreeMap<String, u64>,
-    total: u64,
+    totals: BTreeMap<String, u64>,
+    since: Option<u64>,
 }
 
 impl Usage {
-    pub(crate) fn restore(&mut self, command: String, hour: u64, runs: u64) {
-        *self.hours.entry(hour).or_default() += runs;
-        *self.commands.entry(command).or_default() += runs;
-        self.total += runs;
+    pub(crate) fn restore(
+        hours: BTreeMap<u64, u64>,
+        totals: BTreeMap<String, u64>,
+        since: Option<u64>,
+    ) -> Self {
+        Self {
+            hours,
+            totals,
+            since,
+        }
     }
 
     pub(crate) fn add(&mut self, command: &str, hour: u64) {
-        self.restore(command.to_owned(), hour, 1);
+        *self.hours.entry(hour).or_default() += 1;
+        *self.totals.entry(command.to_owned()).or_default() += 1;
+        self.since.get_or_insert(hour);
         let oldest = hour.saturating_sub(KEPT_HOURS);
         self.hours.retain(|at, _| *at > oldest);
     }
@@ -40,12 +48,17 @@ impl Usage {
     }
 
     #[must_use]
-    pub fn commands(&self) -> &BTreeMap<String, u64> {
-        &self.commands
+    pub fn totals(&self) -> &BTreeMap<String, u64> {
+        &self.totals
     }
 
     #[must_use]
-    pub fn total(&self) -> u64 {
-        self.total
+    pub fn all_time(&self) -> u64 {
+        self.totals.values().sum()
+    }
+
+    #[must_use]
+    pub fn since(&self) -> Option<u64> {
+        self.since
     }
 }
