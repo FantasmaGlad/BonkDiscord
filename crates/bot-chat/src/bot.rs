@@ -67,7 +67,7 @@ impl Bot {
             work: Work::default(),
             members: Limiter::new(5, Duration::from_secs(6)),
             mail: Notify::new(),
-            crowds: Limiter::new(20, Duration::from_secs(2)),
+            crowds: Limiter::new(40, Duration::from_secs(1)),
             present: Mutex::default(),
             drafts: Drafts::default(),
             lookups: Limiter::new(15, Duration::from_secs(150)),
