@@ -51,6 +51,18 @@ fn settings() -> Result<Settings, Fault> {
 }
 
 pub async fn service(name: &str) -> Result<Service, Fault> {
+    let nowhere = "http://127.0.0.1:9";
+    let http = twilight_http::Client::builder()
+        .proxy("127.0.0.1:9".to_owned(), true)
+        .build();
+    service_with(name, http, nowhere).await
+}
+
+pub async fn service_with(
+    name: &str,
+    http: twilight_http::Client,
+    github: &str,
+) -> Result<Service, Fault> {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     if folder.exists() {
         std::fs::remove_dir_all(&folder)?;
@@ -82,7 +94,8 @@ pub async fn service(name: &str) -> Result<Service, Fault> {
         ),
         simulator: Simulator::new(machines, sandbox, capacity),
         store: Store::open(&folder.join("bot.sqlite"), hour_now())?,
-        http: twilight_http::Client::new("token".to_owned()),
+        http,
+        github: bot_github::Client::new(github, "nobody"),
     }));
     let key = SigningKey::from_bytes(&[7; 32]);
     let public = hex(key.verifying_key().as_bytes());

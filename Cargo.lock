@@ -117,6 +117,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bot-chat",
+ "bot-github",
  "bot-knowledge",
  "bot-simulation",
  "bot-store",

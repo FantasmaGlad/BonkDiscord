@@ -15,5 +15,5 @@ mod text;
 pub use bot::{Bot, Knowledge, Parts, hour_now};
 pub use definitions::{ChatCommand, commands, listing};
 pub use interaction::respond;
-pub use mention::listen;
+pub use mention::{answer_mention, listen};
 pub use settings::{Channels, Roles, Settings};

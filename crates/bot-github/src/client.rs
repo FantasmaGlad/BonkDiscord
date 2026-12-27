@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use crate::event::Release;
 use crate::topic::{RawTopic, Topic};
 
-const API: &str = "https://api.github.com";
+pub const API: &str = "https://api.github.com";
 const MAX_BODY: u64 = 8 << 20;
 
 #[derive(Debug)]
@@ -32,20 +32,22 @@ impl std::error::Error for ClientError {}
 #[derive(Clone)]
 pub struct Client {
     agent: ureq::Agent,
+    api: String,
     owner: String,
 }
 
 impl Client {
     #[must_use]
-    pub fn new(owner: &str) -> Self {
+    pub fn new(api: &str, owner: &str) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(20)))
             .user_agent("bonk-discord")
-            .https_only(true)
+            .https_only(api == API)
             .build()
             .into();
         Self {
             agent,
+            api: api.to_owned(),
             owner: owner.to_owned(),
         }
     }
@@ -79,15 +81,16 @@ impl Client {
         path: String,
     ) -> Result<T, ClientError> {
         let agent = self.agent.clone();
-        tokio::task::spawn_blocking(move || fetch(&agent, &path))
+        let url = format!("{}/{path}", self.api);
+        tokio::task::spawn_blocking(move || fetch(&agent, &url))
             .await
             .map_err(|error| ClientError::Failed(error.to_string()))?
     }
 }
 
-fn fetch<T: DeserializeOwned>(agent: &ureq::Agent, path: &str) -> Result<T, ClientError> {
+fn fetch<T: DeserializeOwned>(agent: &ureq::Agent, url: &str) -> Result<T, ClientError> {
     let answer = agent
-        .get(format!("{API}/{path}"))
+        .get(url)
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .call();
