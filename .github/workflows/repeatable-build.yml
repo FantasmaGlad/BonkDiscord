@@ -27,8 +27,16 @@ env:
 
 jobs:
   repeat:
-    name: two builds, one hash
-    runs-on: ubuntu-24.04
+    name: two builds, one hash (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - name: Check out the code
