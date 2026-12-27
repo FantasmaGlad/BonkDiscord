@@ -258,7 +258,7 @@ impl Bot {
             Ok(()) => {
                 self.store.settle(event, own.id, now);
                 if own.refused > 0 {
-                    self.save_state(own, 0, None);
+                    self.store.note_refusal(own.id, 0, None);
                 }
             }
             Err(error) => self.fail(due, &error, now),
@@ -269,12 +269,15 @@ impl Bot {
         let (event, own) = (due.event.as_str(), &due.subscription);
         tracing::warn!(%error, event, subscription = own.id, "an announcement is not sent");
         match failure(error) {
-            Failure::Gone => self.save_state(own, own.refused + 1, Some("channel")),
+            Failure::Gone => self
+                .store
+                .note_refusal(own.id, own.refused + 1, Some("channel")),
             Failure::Refused if own.refused + 1 >= MAX_REFUSALS => {
-                self.save_state(own, own.refused + 1, Some("access"));
+                self.store
+                    .note_refusal(own.id, own.refused + 1, Some("access"));
             }
             Failure::Refused => {
-                self.save_state(own, own.refused + 1, None);
+                self.store.note_refusal(own.id, own.refused + 1, None);
                 self.store
                     .postpone(event, own.id, now + 600 * (own.refused + 1));
             }
@@ -283,14 +286,6 @@ impl Bot {
                 let wait = (30_u64 << due.tries.min(7)).min(LONGEST_WAIT);
                 self.store.postpone(event, own.id, now + wait);
             }
-        }
-    }
-
-    fn save_state(&self, own: &Subscription, refused: u64, paused: Option<&str>) {
-        if let Some(mut known) = self.store.subscription(own.id) {
-            known.refused = refused;
-            known.paused = paused.map(str::to_owned);
-            self.store.save_subscription(known);
         }
     }
 

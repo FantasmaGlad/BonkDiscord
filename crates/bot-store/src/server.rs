@@ -138,7 +138,8 @@ impl Store {
     pub fn save_subscription(&self, mut new: Subscription) -> u64 {
         let mut state = self.state();
         let all = &mut state.servers.subscriptions;
-        if new.id == 0 {
+        let is_own = |known: &Subscription| known.server == new.server;
+        if !all.get(&new.id).is_some_and(is_own) {
             new.id = all.keys().next_back().map_or(1, |last| last + 1);
         }
         all.insert(new.id, new.clone());
@@ -148,9 +149,25 @@ impl Store {
         id
     }
 
-    pub fn remove_subscription(&self, id: u64) {
+    pub fn note_refusal(&self, id: u64, refused: u64, paused: Option<&str>) {
         let mut state = self.state();
-        state.servers.subscriptions.remove(&id);
+        let Some(known) = state.servers.subscriptions.get_mut(&id) else {
+            return;
+        };
+        known.refused = refused;
+        known.paused = paused.map(str::to_owned);
+        let known = known.clone();
+        drop(state);
+        self.send(ServerWrite::Save(Box::new(known)));
+    }
+
+    pub fn remove_subscription(&self, server: u64, id: u64) {
+        let mut state = self.state();
+        let all = &mut state.servers.subscriptions;
+        if all.get(&id).is_none_or(|known| known.server != server) {
+            return;
+        }
+        all.remove(&id);
         state.servers.outbox.retain(|(_, known), _| *known != id);
         drop(state);
         self.send(ServerWrite::Remove(id));

@@ -164,6 +164,29 @@ async fn an_announcement_changes_then_goes_and_the_data_with_it() -> Result<(), 
 }
 
 #[tokio::test]
+async fn a_foreign_channel_is_refused_and_attempts_are_limited() -> Result<(), Fault> {
+    let (world, service) = World::open("foreign").await?;
+    press(&service, "setup:add", &["incident"]).await?;
+    press(&service, "setup:channel", &["62"]).await?;
+    for action in ["setup:save", "setup:try"] {
+        let refused = press(&service, action, &[]).await?;
+        assert!(text(&refused).contains("dans <#62> :"), "{refused}");
+    }
+    assert!(service.bot.store.subscriptions(300).is_empty());
+    press(&service, "setup:channel", &["60"]).await?;
+    for _ in 0..5 {
+        press(&service, "setup:try", &[]).await?;
+    }
+    let last = press(&service, "setup:try", &[]).await?;
+    assert!(text(&last).contains("Trop de commandes"), "{last}");
+    let calls = world.take();
+    let sent = calls.iter().map(|(call, _)| call.as_str());
+    let sent: Vec<&str> = sent.filter(|call| call.starts_with("POST ")).collect();
+    assert_eq!(sent, ["POST /channels/60/messages"; 3]);
+    Ok(())
+}
+
+#[tokio::test]
 async fn only_managers_set_the_bot_up() -> Result<(), Fault> {
     let (_, service) = World::open("managers").await?;
     let mut asked = at("300", command(9, "setup", &[]), "en-US");

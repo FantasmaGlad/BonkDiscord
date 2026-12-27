@@ -79,6 +79,23 @@ fn a_server_that_left_hears_nothing_and_is_erased_after_thirty_days() -> Checked
 }
 
 #[test]
+fn a_freed_number_never_reaches_another_server() -> Checked {
+    let path = fresh("freed")?.join("bot.sqlite");
+    let store = Store::open(&path, 1000)?;
+    let id = store.save_subscription(subscription(7, 70));
+    let stale = store.subscription(id).ok_or("nothing is saved")?;
+    store.remove_subscription(7, id);
+    assert_eq!(store.save_subscription(subscription(8, 80)), id);
+    store.remove_subscription(7, id);
+    assert_ne!(store.save_subscription(stale), id);
+    let other = store.subscriptions(8);
+    assert_eq!((other.len(), other[0].channel), (1, 80));
+    store.note_refusal(99, 3, Some("access"));
+    assert!(store.subscription(99).is_none());
+    Ok(())
+}
+
+#[test]
 fn an_erased_server_leaves_nothing() -> Checked {
     let path = fresh("erased")?.join("bot.sqlite");
     let store = Store::open(&path, 1000)?;

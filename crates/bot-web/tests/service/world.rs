@@ -150,6 +150,9 @@ fn discord(method: &Method, path: &str) -> Response {
             json!({"id": "61", "type": 0, "guild_id": "300", "permission_overwrites": [
             {"id": "300", "type": 0, "allow": "0", "deny": "2048"}]})
         }
+        ("GET", "/channels/62") => {
+            json!({"id": "62", "type": 0, "guild_id": "999", "permission_overwrites": []})
+        }
         ("PATCH", "/channels/77") => json!({"id": "77", "type": 11}),
         ("DELETE", _) => return StatusCode::NO_CONTENT.into_response(),
         _ => message("99", "1"),

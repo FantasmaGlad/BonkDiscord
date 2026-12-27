@@ -34,14 +34,15 @@ pub(super) async fn read(bot: &Bot, own: &Subscription) -> Result<Rights, Fault>
         async { bot.http.guild_member(server, user).await }
     );
     let channel = match channel {
-        Ok(channel) => channel.model().await?,
-        Err(error) if failure(&error) != Failure::Passing => {
-            return Ok(Rights {
-                missing: vec![SHOWN[0].1],
-                notifies: false,
-            });
-        }
+        Ok(channel) => Some(channel.model().await?),
+        Err(error) if failure(&error) != Failure::Passing => None,
         Err(error) => return Err(error.into()),
+    };
+    let Some(channel) = channel.filter(|known| known.guild_id == Some(server)) else {
+        return Ok(Rights {
+            missing: vec![SHOWN[0].1],
+            notifies: false,
+        });
     };
     let roles: Vec<Role> = roles?.models().await?;
     let held = member?.model().await?.roles;

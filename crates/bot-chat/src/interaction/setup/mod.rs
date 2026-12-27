@@ -165,7 +165,7 @@ async fn edit(ask: &Ask, mut draft: Subscription, action: &str, value: Option<&s
             return screens::sure(ask, ask.text("draft.sure"), yes, "remove_sure", "draft");
         }
         "remove_sure" => {
-            ask.bot.store.remove_subscription(draft.id);
+            ask.bot.store.remove_subscription(draft.server, draft.id);
             ask.bot.drafts.drop(ask);
             return screens::home(ask, Some(ask.text("draft.removed")));
         }
@@ -175,6 +175,9 @@ async fn edit(ask: &Ask, mut draft: Subscription, action: &str, value: Option<&s
 }
 
 async fn allowed(ask: &Ask, draft: &Subscription) -> Result<bool, String> {
+    if let Some(refusal) = ask.refusal() {
+        return Err(refusal.text);
+    }
     match rights::read(&ask.bot, draft).await {
         Ok(rights) if rights.missing.is_empty() => Ok(rights.notifies),
         Ok(rights) => {
