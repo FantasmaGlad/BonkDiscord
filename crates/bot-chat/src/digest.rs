@@ -105,7 +105,7 @@ pub(crate) fn hashes(changes: &[&Change]) -> Option<String> {
 }
 
 pub(crate) fn heading(sequence: u64) -> String {
-    format!("**Catalog of {}**", crate::moment::stamp(sequence))
+    format!("**Catalog of {}**", bot_core::moment::stamp(sequence))
 }
 
 pub(crate) fn short(changes: &[&Change], page: &str, sequence: u64) -> String {

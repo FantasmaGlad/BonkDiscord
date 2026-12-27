@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 bot-catalog = { path = "crates/bot-catalog" }
 bot-chat = { path = "crates/bot-chat" }
+bot-core = { path = "crates/bot-core" }
 bot-github = { path = "crates/bot-github" }
 bot-knowledge = { path = "crates/bot-knowledge" }
 bot-runner = { path = "crates/bot-runner" }

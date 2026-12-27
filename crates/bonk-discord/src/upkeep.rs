@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bot_catalog::{SOURCE, published, read};
-use bot_chat::{Bot, Component, moment};
+use bot_chat::Bot;
+use bot_core::{Component, moment};
 use bot_knowledge::{Bonk, ReadError};
 use tokio::task::JoinSet;
 use tokio::time::MissedTickBehavior;

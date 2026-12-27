@@ -9,7 +9,7 @@ use twilight_model::http::attachment::Attachment;
 
 use crate::bot::Bot;
 use crate::digest;
-use crate::moment;
+use bot_core::moment;
 
 const RECENT: u64 = 24 * 3600;
 

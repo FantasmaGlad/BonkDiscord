@@ -10,8 +10,8 @@ use super::attachment;
 use super::image::NOT_LOADED;
 use super::options::Options;
 use crate::bot::Bot;
-use crate::moment;
 use crate::reply::Reply;
+use bot_core::moment;
 
 const MAX_BYTES: u64 = 256 << 10;
 const SHOWN: usize = 10;

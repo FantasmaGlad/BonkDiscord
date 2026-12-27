@@ -126,7 +126,7 @@ async fn a_late_answer_keeps_its_limits() -> Result<(), Fault> {
     assert_eq!(calls[0].0, "DELETE /webhooks/100/t/messages/@original");
     assert_eq!(calls[1].0, "POST /webhooks/100/t");
     assert_eq!(calls[1].1["flags"], 68, "for its author alone");
-    let hour = bot_chat::hour_now();
+    let hour = bot_core::moment::hour_now();
     let median = service.bot.store.health().latency(hour, 50);
     assert!(
         median > Some(2000),

@@ -26,8 +26,8 @@ use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
 use crate::bot::Bot;
-use crate::moment::hour_now;
 use crate::reply::{Reply, deferred, flags};
+use bot_core::moment::hour_now;
 use options::Options;
 
 const PATIENCE: Duration = Duration::from_millis(2000);
