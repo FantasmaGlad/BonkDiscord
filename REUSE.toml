@@ -18,6 +18,7 @@ path = [
     "crates/bot-web/pages/*.html",
     "data/**",
     "deploy/config.example.toml",
+    "deploy/debian/lintian-overrides",
     "docs/CODE_OF_CONDUCT.md",
     "docs/CONTRIBUTING.md",
     "docs/SECURITY.md",

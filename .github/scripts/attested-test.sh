@@ -43,9 +43,9 @@ check() {
 }
 
 check "every file attested by release.yml at the tag" signed "bonk.tar.gz=$BINARIES" "bonk.zip=$BINARIES"
-check "one attestation of several fits" signed "bonk.zip=${BINARIES/binaries/ci}\n$BINARIES"
+check "one attestation of several fits" signed "bonk.zip=${BINARIES/release/ci}\n$BINARIES"
 check "a file without attestation" refused "bonk.tar.gz=$BINARIES" "bonk.zip"
-check "a file attested by another workflow" refused "bonk.tar.gz=$BINARIES" "bonk.zip=${BINARIES/binaries/packages}"
+check "a file attested by another workflow" refused "bonk.tar.gz=$BINARIES" "bonk.zip=${BINARIES/release/packages}"
 check "a file attested at another tag" refused "bonk.zip=${BINARIES/v1.0.0/v0.9.0}"
 check "a configuration that only starts like the expected one" refused "bonk.zip=${BINARIES}.1"
 check "an empty list" refused
