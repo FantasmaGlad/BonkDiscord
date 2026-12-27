@@ -11,6 +11,7 @@ repository = "https://github.com/FantasmaGlad/BonkDiscord"
 publish = false
 
 [workspace.dependencies]
+bot-catalog = { path = "crates/bot-catalog" }
 bot-chat = { path = "crates/bot-chat" }
 bot-github = { path = "crates/bot-github" }
 bot-knowledge = { path = "crates/bot-knowledge" }

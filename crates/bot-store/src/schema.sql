@@ -1,0 +1,43 @@
+-- SPDX-License-Identifier: MIT
+-- SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+CREATE TABLE IF NOT EXISTS usage (
+    hour INTEGER NOT NULL,
+    command TEXT NOT NULL,
+    runs INTEGER NOT NULL,
+    PRIMARY KEY (hour, command)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS posts (
+    repository TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    thread INTEGER NOT NULL,
+    digest INTEGER NOT NULL,
+    PRIMARY KEY (repository, number)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS announced (release TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS snapshot (id INTEGER PRIMARY KEY CHECK (id = 0), content TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS publications (
+    sequence INTEGER PRIMARY KEY,
+    hour INTEGER NOT NULL,
+    changes TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS follows (
+    member INTEGER NOT NULL,
+    system TEXT NOT NULL,
+    arch TEXT NOT NULL,
+    PRIMARY KEY (member, system, arch)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS marks (name TEXT PRIMARY KEY, minute INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS minutes (hour INTEGER PRIMARY KEY, up INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS latency (
+    hour INTEGER NOT NULL,
+    bound INTEGER NOT NULL,
+    answers INTEGER NOT NULL,
+    PRIMARY KEY (hour, bound)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS incidents (
+    component TEXT NOT NULL,
+    started INTEGER NOT NULL,
+    ended INTEGER,
+    PRIMARY KEY (component, started)
+) STRICT, WITHOUT ROWID;

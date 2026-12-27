@@ -12,8 +12,9 @@ use twilight_model::channel::message::AllowedMentions;
 use twilight_model::gateway::payload::outgoing::update_presence::UpdatePresencePayload;
 use twilight_model::gateway::presence::{Activity, ActivityType, MinimalActivity, Status};
 
-use crate::bot::{Bot, hour_now};
+use crate::bot::Bot;
 use crate::interaction::run::run;
+use crate::moment::hour_now;
 use crate::reply::{Reply, flags};
 
 const EMPTY: &str = "A command is expected, such as `@Bonk list --all`. `/help` shows the rest.";

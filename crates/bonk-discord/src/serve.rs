@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bot_chat::{Bot, Parts, hour_now, listen};
-use bot_knowledge::{Bonk, Catalog};
 use bot_store::Store;
 use bot_web::{PublicKey, Site, router};
 use tokio::net::TcpListener;
@@ -16,12 +15,10 @@ use twilight_http::Client;
 use crate::Fault;
 use crate::assembly;
 use crate::config::{Config, credential};
-use crate::supervisor::{notify, watchdog};
+use crate::supervisor::notify;
+use crate::upkeep;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const GITHUB_PERIOD: Duration = Duration::from_secs(3600);
-const CATALOG_PERIOD: Duration = Duration::from_secs(6 * 3600);
-const CATALOG_RETRY: Duration = Duration::from_secs(300);
 const FAREWELL: Duration = Duration::from_secs(5);
 
 pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
@@ -41,11 +38,7 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     let server = tokio::spawn(server.into_future());
     bot.register_commands().await?;
     let gateway = tokio::spawn(listen(Arc::clone(&bot), token, stopped));
-    let upkeep = [
-        tokio::spawn(follow_catalog(Arc::clone(&bot), bonk)),
-        tokio::spawn(follow_github(Arc::clone(&bot))),
-        tokio::spawn(keep_alive()),
-    ];
+    let upkeep = upkeep::start(&bot, bonk);
     notify("READY=1");
     let running = &bot.knowledge.version;
     bot.log(&format!(
@@ -73,6 +66,7 @@ async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
         github: bot_github::Client::new(bot_github::API, &config.discord.owner),
         settings: config.discord,
     });
+    bot.restore_catalog();
     Ok(Arc::new(Site {
         bot: Arc::new(bot),
         public_key: PublicKey::parse(&config.public_key)?,
@@ -91,39 +85,4 @@ async fn wait_for_the_end() -> std::io::Result<()> {
         _ = interrupt.recv() => {}
     }
     Ok(())
-}
-
-async fn keep_alive() {
-    let Some(period) = watchdog() else {
-        return;
-    };
-    loop {
-        notify("WATCHDOG=1");
-        tokio::time::sleep(period).await;
-    }
-}
-
-async fn follow_catalog(bot: Arc<Bot>, bonk: Bonk) {
-    loop {
-        let wait = match Catalog::read(&bonk).await {
-            Ok(catalog) => {
-                tracing::info!(images = catalog.len(), "catalog loaded");
-                bot.knowledge.set_catalog(catalog);
-                CATALOG_PERIOD
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the catalog is not read");
-                CATALOG_RETRY
-            }
-        };
-        tokio::time::sleep(wait).await;
-    }
-}
-
-async fn follow_github(bot: Arc<Bot>) {
-    loop {
-        bot.refresh_release().await;
-        bot.sync_forum().await;
-        tokio::time::sleep(GITHUB_PERIOD).await;
-    }
 }

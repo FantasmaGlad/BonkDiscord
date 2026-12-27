@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+mod attachment;
 mod complete;
 mod component;
+mod find;
+mod follow;
+mod hash;
+mod image;
 mod lookup;
 mod moderation;
 mod options;
+mod recommend;
 mod report;
 pub(crate) mod run;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::task::JoinHandle;
 use twilight_model::application::interaction::application_command::CommandData;
 use twilight_model::application::interaction::{Interaction, InteractionData, InteractionType};
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
-use crate::bot::{Bot, hour_now};
+use crate::bot::Bot;
+use crate::moment::hour_now;
 use crate::reply::{Reply, deferred};
 use options::Options;
 
@@ -33,28 +40,46 @@ const PRIVATE: &[&str] = &[
     "purge",
     "contributor",
     "Explain error codes",
+    "Check hashes",
+    "recommend",
+    "follow",
+    "unfollow",
 ];
 
-pub async fn respond(bot: &Arc<Bot>, mut interaction: Interaction) -> InteractionResponse {
+pub async fn respond(bot: &Arc<Bot>, interaction: Interaction) -> InteractionResponse {
     if interaction.kind == InteractionType::Ping {
         return InteractionResponse {
             kind: InteractionResponseType::Pong,
             data: None,
         };
     }
-    if interaction.guild_id != Some(bot.settings.guild) {
+    let started = Instant::now();
+    let response = answer(bot, interaction).await;
+    let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    bot.store.answered(hour_now(), millis);
+    response
+}
+
+fn is_ours(bot: &Bot, interaction: &Interaction) -> bool {
+    let stops = matches!(&interaction.data, Some(InteractionData::MessageComponent(data))
+        if data.custom_id.split(':').next() == Some(component::UNFOLLOW));
+    interaction.guild_id == Some(bot.settings.guild) || (interaction.guild_id.is_none() && stops)
+}
+
+async fn answer(bot: &Arc<Bot>, mut interaction: Interaction) -> InteractionResponse {
+    if !is_ours(bot, &interaction) {
         return Reply::private("This bot serves the Bonk server only.").into_response();
     }
     match (interaction.kind, interaction.data.take()) {
         (
             InteractionType::ApplicationCommandAutocomplete,
             Some(InteractionData::ApplicationCommand(data)),
-        ) => complete::respond(bot, &data),
+        ) => complete::respond(bot, run::author(&interaction), &data),
         (InteractionType::ApplicationCommand, Some(InteractionData::ApplicationCommand(data))) => {
             command(bot, interaction, data).await
         }
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
-            component::respond(bot, &interaction, &data.custom_id)
+            component::respond(bot, &interaction, &data)
         }
         _ => Reply::private("This interaction is not known.").into_response(),
     }
@@ -110,25 +135,33 @@ fn finish_later(bot: &Arc<Bot>, task: JoinHandle<Reply>, token: String) {
     });
 }
 
+pub(super) fn targeted(data: &CommandData) -> &str {
+    let resolved = data.resolved.as_ref();
+    let message = resolved.and_then(|resolved| resolved.messages.values().next());
+    message.map_or("", |message| message.content.as_str())
+}
+
 async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData) -> Reply {
     let options = Options::new(data);
+    let author = run::author(interaction);
     let (counted, reply) = match data.name.as_str() {
         "run" => ("run", run::slash(bot, interaction, &options).await),
         "Run with Bonk" => ("run", run::message(bot, interaction, data).await),
         "machines" => ("machines", lookup::machines(bot)),
         "explain" => ("explain", lookup::explain(bot, options.text("code"))),
         "Explain error codes" => ("explain", lookup::explain_message(bot, data)),
-        "image" => ("image", lookup::image(bot, options.text("name"))),
+        "image" => ("image", image::image(bot, options.text("name"))),
+        "find" => ("find", find::slash(bot, &options)),
+        "hash" => ("hash", hash::slash(bot, author, data, &options).await),
+        "Check hashes" => ("hash", hash::message(bot, data)),
+        "compare" => ("compare", image::compare(bot, &options)),
+        "recommend" => ("recommend", recommend::start(bot)),
+        "follow" => ("follow", follow::slash(bot, author, &options)),
+        "unfollow" => ("follow", follow::stop(bot, author, options.text("system"))),
         "release" => ("release", lookup::release(bot)),
         "install" => ("install", lookup::install(bot, options.text("system"))),
-        "issue" => (
-            "issue",
-            lookup::issue(bot, run::author(interaction), &options).await,
-        ),
-        "report" => (
-            "report",
-            report::read(bot, run::author(interaction), data).await,
-        ),
+        "issue" => ("issue", lookup::issue(bot, author, &options).await),
+        "report" => ("report", report::read(bot, author, data).await),
         "help" => ("help", lookup::help(bot)),
         "bonk" => ("bonk", lookup::bonk(interaction, &options)),
         _ => (

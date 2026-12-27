@@ -21,7 +21,10 @@
 | `/run` | the output and exit code of a `bonk` command on a simulated machine |
 | `/machines` | the simulated machines and the files they hold |
 | `/explain` | the causes, exit code and remedy of an error code |
-| `/image`, `/release`, `/install` | the signed catalog, the latest release, the install command of a system |
+| `/image`, `/find`, `/compare`, `/recommend` | the images of the signed catalog |
+| `/hash` | a SHA-256 hash, or a file of them, checked against the catalog |
+| `/follow`, `/unfollow` | a private message when a system of the catalog changes |
+| `/release`, `/install` | the latest release, the install command of a system |
 | `/issue` | an issue or a pull request of a Bonk repository |
 | `/report` | the summary of a `bonk diagnose` report, shown to its author alone |
 | `/bonk` | a member is bonked |
@@ -38,7 +41,8 @@ The bot starts the published `bonk` program, whose version and hash are pinned i
 | :--- | :--- |
 | `bot-runner` | the only program of the bot inside the sandbox |
 | `bot-simulation` | machines, accepted commands, sandbox, results kept in memory |
-| `bot-knowledge` | error codes, catalog, help and reports, read from `bonk` |
+| `bot-catalog` | the signed catalog: search, hashes, changes between two publications |
+| `bot-knowledge` | error codes, help and reports, read from `bonk` |
 | `bot-github` | signed webhooks, issues, pull requests, releases |
 | `bot-store` | anonymous counters in SQLite, written in batches |
 | `bot-chat` | commands, answers, moderation, contribution forum |
