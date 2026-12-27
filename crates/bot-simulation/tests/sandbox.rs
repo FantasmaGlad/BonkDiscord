@@ -63,6 +63,7 @@ async fn every_machine_lists_a_system_disk_that_bonk_refuses() -> Checked {
         assert_eq!(code, Some(0), "{}: {output}", machine.id);
         assert!(output.contains("system volume"), "{}: {output}", machine.id);
         assert!(output.contains("usb"), "{}: {output}", machine.id);
+        assert!(output.starts_with("ID"), "{}: {output}", machine.id);
     }
     Ok(())
 }

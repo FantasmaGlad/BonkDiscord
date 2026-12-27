@@ -20,6 +20,7 @@ pub enum Refusal {
     TooManyLines,
     Shell(char),
     OpenQuote,
+    Control,
     Command(String),
     Option {
         option: String,
@@ -42,6 +43,7 @@ impl fmt::Display for Refusal {
                 "`{found}` belongs to a shell. Only `bonk` commands run here, one per line."
             ),
             Self::OpenQuote => write!(f, "A quote is not closed."),
+            Self::Control => write!(f, "A control character is not accepted."),
             Self::Command(name) => write!(f, "`{name}` is not a `bonk` command that runs here."),
             Self::Option { option, reason } => write!(f, "`{option}` is not accepted: {reason}."),
             Self::Unavailable { command, reason } => {
@@ -60,6 +62,9 @@ impl Script {
         }
         let mut lines = Vec::new();
         for line in unfenced(text).lines() {
+            if line.chars().any(|c| c.is_control() && c != '\t') {
+                return Err(Refusal::Control);
+            }
             let words = without_program(split(line)?);
             let Some(words) = words else { continue };
             policy::check(&words)?;

@@ -23,6 +23,8 @@ const LIMITS: Limits = Limits {
 };
 const WALL_CLOCK: Duration = Duration::from_secs(5);
 const WORK_BYTES: &str = "67108864";
+const SILENT: &str = "silent";
+const SILENT_SOURCES: [&str; 2] = ["/proc/self/mountinfo", "/proc/swaps"];
 const TEMPORARY_BYTES: &str = "16777216";
 
 const ISOLATION: &[&str] = &[
@@ -56,6 +58,10 @@ const ISOLATION: &[&str] = &[
     WORK_BYTES,
     "--tmpfs",
     "/work",
+    "--dir",
+    "/sys/block",
+    "--dir",
+    "/run/udev/data",
     "--chdir",
     "/work",
 ];
@@ -108,6 +114,7 @@ impl Sandbox {
         for machine in machines.all() {
             fs::write(capture_path(captures, machine), &machine.capture)?;
         }
+        fs::write(captures.join(SILENT), "")?;
         let mut files = Vec::new();
         for entry in fs::read_dir(samples)? {
             let path = fs::canonicalize(entry?.path())?;
@@ -135,6 +142,9 @@ impl Sandbox {
         };
         bind(&self.bonk, "/app/bonk".to_owned());
         bind(&self.runner, "/app/runner".to_owned());
+        for source in SILENT_SOURCES {
+            bind(&self.captures.join(SILENT), source.to_owned());
+        }
         if let Some(machine) = machine {
             bind(
                 &capture_path(&self.captures, machine),
