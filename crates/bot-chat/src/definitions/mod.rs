@@ -20,17 +20,26 @@ pub struct ChatCommand {
     pub options: Vec<(String, String)>,
 }
 
+pub struct Commands {
+    pub everywhere: Vec<Command>,
+    pub at_home: Vec<Command>,
+}
+
 pub fn commands(
     machines: &Machines,
     setup: &Setup,
     settings: &Settings,
-) -> Result<Vec<Command>, serde_json::Error> {
+) -> Result<Commands, serde_json::Error> {
     let menus = ["Run with Bonk", "Explain error codes", "Check hashes"].map(build::on_message);
-    public::commands(machines, setup, settings)
-        .into_iter()
-        .chain(menus)
-        .map(serde_json::from_value)
-        .collect()
+    let everywhere = public::commands(machines, setup, settings);
+    let everywhere = everywhere.into_iter().chain(menus);
+    let issue = public::issue(&settings.repositories);
+    Ok(Commands {
+        everywhere: everywhere
+            .map(serde_json::from_value)
+            .collect::<Result<_, _>>()?,
+        at_home: vec![serde_json::from_value(issue)?],
+    })
 }
 
 #[must_use]

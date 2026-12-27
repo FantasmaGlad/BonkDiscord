@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use std::sync::Arc;
+
 use bot_core::moment;
 use serde_json::{Value, json};
 
 use crate::shelf::{catalog, image, two_publications};
-use crate::support::{Fault, click, command, is_private, text};
+use crate::support::{Fault, announce, click, command, is_private, text};
 use crate::world::World;
 
 #[tokio::test]
@@ -14,12 +16,12 @@ async fn a_publication_is_announced_once_with_its_hashes() -> Result<(), Fault> 
     let bot = &service.bot;
     let (first, second) = two_publications();
     assert!(bot.take_catalog(first.clone())?);
-    bot.announce_catalog().await;
+    announce(bot, 0).await;
     assert!(world.names().is_empty(), "the first catalog is no news");
     assert!(bot.take_catalog(second.clone())?);
     assert!(!bot.take_catalog(second)? && !bot.take_catalog(first)?);
-    bot.announce_catalog().await;
-    bot.announce_catalog().await;
+    announce(bot, 0).await;
+    announce(bot, 0).await;
     let calls = world.take();
     assert_eq!(calls.len(), 1, "{calls:?}");
     assert_eq!(calls[0].0, "POST /channels/8/messages");
@@ -46,7 +48,6 @@ async fn a_follower_is_told_of_their_system_only_and_can_stop() -> Result<(), Fa
     for (member, options) in [
         (11, vec![("system", "Fedora"), ("arch", "x86_64")]),
         (12, vec![("system", "debian")]),
-        (13, vec![("system", "fedora")]),
         (14, vec![("system", "fedora")]),
     ] {
         let answer = service
@@ -57,10 +58,9 @@ async fn a_follower_is_told_of_their_system_only_and_can_stop() -> Result<(), Fa
     let wrong = [("system", "debian"), ("arch", "x86_64")];
     let answer = service.interact(&command(11, "follow", &wrong)).await?;
     assert!(text(&answer).contains("has no `x86_64` image"));
-    world.fail("GET /guilds/200/members/13", 404, 10_007);
     world.take();
     bot.take_catalog(second)?;
-    bot.announce_catalog().await;
+    announce(bot, 0).await;
     let calls = world.take();
     let told: Vec<&Value> = calls
         .iter()
@@ -79,7 +79,7 @@ async fn a_follower_is_told_of_their_system_only_and_can_stop() -> Result<(), Fa
         .iter()
         .map(|follow| follow.member)
         .collect();
-    assert_eq!(left, [11, 12, 14], "the one who left is forgotten");
+    assert_eq!(left, [11, 12, 14]);
 
     let mut stop = click(11, "unfollow:fedora", &[]);
     let member = stop["member"].take();
@@ -106,7 +106,7 @@ async fn closed_messages_end_the_follow() -> Result<(), Fault> {
         .await?;
     world.fail("POST /channels/88/messages", 403, 50_278);
     service.bot.take_catalog(second)?;
-    service.bot.announce_catalog().await;
+    announce(&service.bot, 0).await;
     assert!(service.bot.store.follows().is_empty());
     Ok(())
 }
@@ -123,32 +123,23 @@ async fn an_outage_of_discord_delays_a_publication_and_forgets_no_follower() -> 
             .interact(&command(member, "follow", &system))
             .await?;
     }
-    let (channel, member, message) = (
-        "POST /channels/8/messages",
-        "GET /guilds/200/members/11",
-        "POST /channels/88/messages",
-    );
+    let (channel, message) = ("POST /channels/8/messages", "POST /channels/88/messages");
     bot.take_catalog(second)?;
-    for refusal in [50_013, 40_001] {
-        world.fail(message, 403, refusal);
-        for (call, status, code) in [(channel, 500, 0), (member, 404, 0), (member, 404, 10_004)] {
-            world.fail(call, status, code);
-            bot.announce_catalog().await;
-            assert_eq!(bot.store.follows().len(), 2, "{refusal} {call} {code}");
-            world.repair(call);
-        }
+    let codes = [50_013, 40_001, 10_004];
+    for (pass, (status, code)) in (0_u64..).zip([500, 403, 404].into_iter().zip(codes)) {
+        world.fail(message, status, code);
+        world.fail(channel, 500, 0);
+        announce(bot, pass * 3600).await;
+        assert_eq!(bot.store.follows().len(), 2, "{status} {code}");
     }
     world.repair(message);
-    let tried = world.names();
-    let announced = tried.iter().filter(|made| *made == channel).count();
-    assert_eq!(announced, 2, "refused once, then sent");
+    world.repair(channel);
     world.take();
-    bot.announce_catalog().await;
-    bot.announce_catalog().await;
-    let sent = |calls: &[String], call: &str| calls.iter().filter(|made| *made == call).count();
+    announce(bot, 9 * 3600).await;
+    announce(bot, 18 * 3600).await;
     let calls = world.names();
-    assert_eq!(sent(&calls, channel), 0, "announced by the second pass");
-    assert_eq!(sent(&calls, message), 2, "{calls:?}");
+    let sent = |call: &str| calls.iter().filter(|made| *made == call).count();
+    assert_eq!((sent(channel), sent(message)), (1, 2), "{calls:?}");
     Ok(())
 }
 
@@ -162,8 +153,8 @@ async fn a_follower_of_an_architecture_hears_of_no_other() -> Result<(), Fault> 
     service.bot.take_catalog(catalog(now - 60, &old))?;
     let options = [("system", "fedora"), ("arch", "aarch64")];
     service.interact(&command(11, "follow", &options)).await?;
-    service.bot.take_catalog(catalog(now, &new))?;
-    service.bot.announce_catalog().await;
+    service.bot.take_catalog(catalog(now + 1, &new))?;
+    announce(&service.bot, 0).await;
     assert_eq!(world.names(), ["POST /channels/8/messages"]);
     Ok(())
 }
@@ -179,8 +170,8 @@ async fn a_link_calls_no_role_and_an_old_publication_nobody() -> Result<(), Faul
     bot.take_catalog(catalog(now - 2 * day, &versions(2)))?;
     let mut down = versions(2);
     down[0]["status"] = json!("stale");
-    bot.take_catalog(catalog(now, &down))?;
-    bot.announce_catalog().await;
+    bot.take_catalog(catalog(now + 1, &down))?;
+    announce(bot, 0).await;
     let calls = world.take();
     assert_eq!(calls.len(), 1, "{calls:?}");
     let sent = calls[0].1.to_string();
@@ -197,13 +188,13 @@ async fn the_kept_catalog_and_its_history_come_back() -> Result<(), Fault> {
     let (first, second) = two_publications();
     service.bot.take_catalog(first)?;
     service.bot.take_catalog(second.clone())?;
-    service.bot.announce_catalog().await;
+    announce(&service.bot, 0).await;
     world.take();
     let again = world.restart("kept", &service).await?;
     again.restore_catalog();
     assert_eq!(again.knowledge.history().len(), 1);
     assert!(!again.take_catalog(second)?, "known already");
-    again.announce_catalog().await;
+    announce(&Arc::new(again), 0).await;
     assert!(world.names().is_empty());
     Ok(())
 }

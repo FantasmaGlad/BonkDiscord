@@ -24,6 +24,6 @@ pub fn two_publications() -> (String, String) {
         now - 60,
         &[kept.clone(), image(2, "fedora", "43", "x86_64")],
     );
-    let second = catalog(now, &[kept, image(3, "fedora", "44", "x86_64")]);
+    let second = catalog(now + 1, &[kept, image(3, "fedora", "44", "x86_64")]);
     (first, second)
 }

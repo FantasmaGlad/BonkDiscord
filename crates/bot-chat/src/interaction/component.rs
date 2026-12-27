@@ -12,8 +12,6 @@ use super::{find, follow, image, lookup, recommend};
 use crate::ask::Ask;
 use crate::reply::Reply;
 
-pub(super) const UNFOLLOW: &str = "unfollow";
-
 pub(super) fn respond(
     ask: &Ask,
     interaction: &Interaction,
@@ -28,7 +26,7 @@ pub(super) fn respond(
         "image" => privately(image::image(ask, chosen)),
         "find" => find::turn(ask, state).into_update(),
         "pick" => recommend::next(ask, state, chosen).into_update(),
-        UNFOLLOW => privately(follow::stop(ask, Some(state))),
+        "unfollow" => privately(follow::stop(ask, Some(state))),
         "delete" => delete(ask, interaction, state),
         _ => ask.refuse("expired").into_response(),
     }

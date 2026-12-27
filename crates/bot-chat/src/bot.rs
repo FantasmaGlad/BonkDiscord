@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use std::collections::BTreeSet;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -13,6 +15,7 @@ use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
+use crate::interaction::setup::Drafts;
 use crate::reply::LIMIT;
 use crate::settings::Settings;
 use crate::text;
@@ -37,6 +40,10 @@ pub struct Bot {
     pub(crate) http: Client,
     pub(crate) github: bot_github::Client,
     pub members: Limiter,
+    pub mail: Notify,
+    pub(crate) crowds: Limiter,
+    pub(crate) present: Mutex<BTreeSet<u64>>,
+    pub(crate) drafts: Drafts,
     pub(crate) lookups: Limiter,
     pub(crate) mentions: Limiter,
     pub(crate) forum: tokio::sync::Mutex<()>,
@@ -59,6 +66,10 @@ impl Bot {
             catalog_due: Notify::new(),
             work: Work::default(),
             members: Limiter::new(5, Duration::from_secs(6)),
+            mail: Notify::new(),
+            crowds: Limiter::new(40, Duration::from_secs(1)),
+            present: Mutex::default(),
+            drafts: Drafts::default(),
             lookups: Limiter::new(15, Duration::from_secs(150)),
             mentions: Limiter::new(5, Duration::from_secs(6)),
             forum: tokio::sync::Mutex::new(()),
@@ -93,9 +104,10 @@ impl Bot {
             &self.knowledge.setup,
             &self.settings,
         )?;
-        self.http
-            .interaction(self.settings.application)
-            .set_guild_commands(self.settings.guild, &commands)
+        let client = self.http.interaction(self.settings.application);
+        client.set_global_commands(&commands.everywhere).await?;
+        client
+            .set_guild_commands(self.settings.guild, &commands.at_home)
             .await?;
         Ok(())
     }

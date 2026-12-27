@@ -15,6 +15,7 @@ mod names;
 mod options;
 mod recommend;
 pub(crate) mod run;
+pub(crate) mod setup;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -60,20 +61,14 @@ fn measure(bot: &Bot, started: Instant) {
     bot.store.answered(hour_now(), millis);
 }
 
-fn is_ours(bot: &Bot, interaction: &Interaction) -> bool {
-    let stops = matches!(&interaction.data, Some(InteractionData::MessageComponent(data))
-        if data.custom_id.split(':').next() == Some(component::UNFOLLOW));
-    interaction.guild_id == Some(bot.settings.guild) || (interaction.guild_id.is_none() && stops)
-}
-
 async fn answer(
     bot: &Arc<Bot>,
     mut interaction: Interaction,
     started: Instant,
 ) -> InteractionResponse {
     let ask = Ask::new(bot, &interaction);
-    if !is_ours(bot, &interaction) {
-        return ask.refuse("add.none").into_response();
+    if bot.is_blocked(interaction.guild_id) {
+        return ask.refuse("blocked").into_response();
     }
     match (interaction.kind, interaction.data.take()) {
         (
@@ -84,7 +79,24 @@ async fn answer(
             command(&ask, interaction, data, started).await
         }
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
-            component::respond(&ask, &interaction, &data)
+            match data.custom_id.strip_prefix(setup::GROUP) {
+                Some(action) => step(&ask, interaction.token, action, data.values, started).await,
+                None => component::respond(&ask, &interaction, &data),
+            }
+        }
+        (InteractionType::ModalSubmit, Some(InteractionData::ModalSubmit(data))) => {
+            let action = data
+                .custom_id
+                .strip_prefix(setup::GROUP)
+                .unwrap_or_default();
+            step(
+                &ask,
+                interaction.token,
+                action,
+                setup::typed(&data),
+                started,
+            )
+            .await
         }
         _ => ask.refuse("expired").into_response(),
     }
@@ -106,21 +118,62 @@ async fn command(
         started,
     };
     let own = ask.clone();
-    let mut task = tokio::spawn(async move { dispatch(&own, &data).await });
+    let task = tokio::spawn(async move { dispatch(&own, &data).await });
+    patiently(
+        ask,
+        task,
+        late,
+        Reply::into_response,
+        deferred(name.private),
+    )
+    .await
+}
+
+async fn step(
+    ask: &Ask,
+    token: String,
+    action: &str,
+    values: Vec<String>,
+    started: Instant,
+) -> InteractionResponse {
+    if let Some(window) = setup::window(ask, action) {
+        return window;
+    }
+    let late = Late {
+        token,
+        private: true,
+        started,
+    };
+    let (own, action) = (ask.clone(), action.to_owned());
+    let task = tokio::spawn(async move { setup::step(&own, &action, &values).await });
+    let wait = InteractionResponse {
+        kind: InteractionResponseType::DeferredUpdateMessage,
+        data: None,
+    };
+    patiently(ask, task, late, Reply::into_update, wait).await
+}
+
+async fn patiently(
+    ask: &Ask,
+    mut task: JoinHandle<Reply>,
+    late: Late,
+    shape: fn(Reply) -> InteractionResponse,
+    wait: InteractionResponse,
+) -> InteractionResponse {
     match tokio::time::timeout(PATIENCE, &mut task).await {
-        Ok(Ok(reply)) if reply.file.is_none() => reply.into_response(),
+        Ok(Ok(reply)) if reply.file.is_none() => shape(reply),
         Ok(Ok(reply)) => {
             let ready = tokio::spawn(async move { reply });
             finish_later(ask, ready, late);
-            deferred(name.private)
+            wait
         }
         Ok(Err(error)) => {
             tracing::error!(%error, "a command failed");
-            ask.refuse("failed").into_response()
+            shape(ask.refuse("failed"))
         }
         Err(_) => {
             finish_later(ask, task, late);
-            deferred(name.private)
+            wait
         }
     }
 }
@@ -205,6 +258,7 @@ async fn dispatch(ask: &Ask, data: &CommandData) -> Reply {
         "invite" => lookup::invite(ask),
         "add" => lookup::add(ask),
         "help" => lookup::help(ask),
+        "setup" => setup::open(ask),
         "bonk" => lookup::bonk(ask, &options),
         _ => ask.refuse("changed"),
     }

@@ -60,10 +60,7 @@ pub(crate) fn size(bytes: u64, language: Language) -> String {
         ("M", 1_000_000),
         ("k", 1_000),
     ];
-    let (point, byte) = match language {
-        Language::English => (".", "B"),
-        Language::French => (",", "o"),
-    };
+    let (point, byte) = (language.text("format.point"), language.text("format.byte"));
     for (unit, value) in UNITS {
         if bytes >= value {
             let tenths = bytes / (value / 10);
@@ -104,8 +101,8 @@ mod tests {
 
     #[test]
     fn sizes_are_decimal() {
-        assert_eq!(size(999, Language::English), "999 B");
-        assert_eq!(size(30_752_636_928, Language::English), "30.7 GB");
-        assert_eq!(size(4_000_787_030_016, Language::French), "4,0 To");
+        assert_eq!(size(999, Language::ENGLISH), "999 B");
+        assert_eq!(size(30_752_636_928, Language::ENGLISH), "30.7 GB");
+        assert_eq!(size(4_000_787_030_016, Language::of(Some("fr"))), "4,0 To");
     }
 }

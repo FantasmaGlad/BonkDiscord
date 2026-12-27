@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "bonk-discord"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "bot-catalog",
@@ -139,7 +139,7 @@ dependencies = [
 
 [[package]]
 name = "bot-catalog"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "bot-knowledge",
  "serde",
@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "bot-chat"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "bot-catalog",
  "bot-core",
@@ -167,12 +167,13 @@ dependencies = [
  "twilight-gateway",
  "twilight-http",
  "twilight-model",
+ "twilight-util",
  "ureq",
 ]
 
 [[package]]
 name = "bot-core"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "bot-catalog",
  "bot-github",
@@ -184,19 +185,20 @@ dependencies = [
 
 [[package]]
 name = "bot-github"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "hmac",
  "serde",
  "serde_json",
  "sha2",
+ "time",
  "tokio",
  "ureq",
 ]
 
 [[package]]
 name = "bot-knowledge"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -206,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "bot-runner"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "rustix",
  "serde",
@@ -215,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "bot-simulation"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "bot-runner",
  "serde",
@@ -227,7 +229,7 @@ dependencies = [
 
 [[package]]
 name = "bot-store"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "rusqlite",
  "tracing",
@@ -235,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "bot-text"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "toml",
  "tracing",
@@ -243,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "bot-web"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "bot-catalog",
@@ -1727,6 +1729,15 @@ dependencies = [
  "serde-value",
  "serde_repr",
  "time",
+]
+
+[[package]]
+name = "twilight-util"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af846db90ea6db2b2dad6134ff761732bf53f9d05c6f269e81def7121ec68da4"
+dependencies = [
+ "twilight-model",
 ]
 
 [[package]]

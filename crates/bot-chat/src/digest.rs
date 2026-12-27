@@ -144,7 +144,7 @@ mod tests {
             change(ChangeKind::LinkDown, "Fedora 42", "aarch64"),
         ];
         let changes: Vec<&Change> = changes.iter().collect();
-        let shown = digest(&changes, "https://example.org/1", Language::English);
+        let shown = digest(&changes, "https://example.org/1", Language::ENGLISH);
         assert!(shown.contains(
             "**New versions**\nFedora 44: [x86_64](<https://example.org/f%20x86_64.iso>), [aarch64]"
         ));
@@ -162,7 +162,12 @@ mod tests {
             .map(|n| change(ChangeKind::Version, &format!("System {n}"), "x86_64"))
             .collect();
         let changes: Vec<&Change> = changes.iter().collect();
-        let shown = short(&changes, "https://example.org/1", 0, Language::French);
+        let shown = short(
+            &changes,
+            "https://example.org/1",
+            0,
+            Language::of(Some("fr")),
+        );
         assert!(shown.len() < 1900 && shown.contains(" autres sur la page de cette publication."));
         assert!(shown.ends_with("<https://example.org/1>"));
     }

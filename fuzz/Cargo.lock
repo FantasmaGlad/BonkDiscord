@@ -63,19 +63,20 @@ dependencies = [
 
 [[package]]
 name = "bot-github"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "hmac",
  "serde",
  "serde_json",
  "sha2",
+ "time",
  "tokio",
  "ureq",
 ]
 
 [[package]]
 name = "bot-knowledge"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -85,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "bot-runner"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "rustix",
  "serde",
@@ -94,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "bot-simulation"
-version = "0.5.0"
+version = "1.0.0"
 dependencies = [
  "bot-runner",
  "serde",

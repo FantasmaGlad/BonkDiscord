@@ -26,4 +26,5 @@ tracing = "0.1.45"
 twilight-gateway = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
 twilight-http = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
 twilight-model = "0.18"
+twilight-util = { version = "0.18", default-features = false, features = ["permission-calculator"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }

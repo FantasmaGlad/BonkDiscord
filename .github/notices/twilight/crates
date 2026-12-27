@@ -3,4 +3,5 @@ twilight-gateway-queue
 twilight-http
 twilight-http-ratelimiting
 twilight-model
+twilight-util
 twilight-validate

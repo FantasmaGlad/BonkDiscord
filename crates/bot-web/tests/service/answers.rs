@@ -247,7 +247,7 @@ async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
     }
     for ignored in [
         message("<@100> list", true, "200")?,
-        message("<@100> list", false, "999")?,
+        message("<@100> list", false, "666")?,
         message("hello <@100>", false, "200")?,
     ] {
         answer_mention(&service.bot, &ignored).await;
@@ -277,9 +277,7 @@ async fn invitations_are_given_once_open() -> Result<(), Fault> {
     let link = answer["data"]["components"][0]["components"][0]["url"].as_str();
     assert_eq!(
         link,
-        Some(
-            "https://discord.com/oauth2/authorize?client_id=100&permissions=52224&scope=bot+applications.commands"
-        )
+        Some("https://discord.com/oauth2/authorize?client_id=100")
     );
     Ok(())
 }

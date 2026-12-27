@@ -4,6 +4,7 @@
 mod database;
 mod follow;
 mod health;
+mod server;
 mod tables;
 mod usage;
 
@@ -17,6 +18,7 @@ use std::thread::JoinHandle;
 pub use database::StoreError;
 pub use follow::Follow;
 pub use health::{Health, Incident};
+pub use server::{Due, Subscription};
 pub use usage::Usage;
 
 use database::Database;
@@ -53,6 +55,7 @@ pub(crate) struct State {
     pub(crate) told: HashMap<u64, u64>,
     pub(crate) speech: HashMap<u64, String>,
     pub(crate) health: Health,
+    pub(crate) servers: server::Servers,
     pub(crate) tidied: Option<u64>,
 }
 
@@ -130,12 +133,18 @@ impl Store {
         let oldest = hour.saturating_sub(tables::KEPT_INCIDENTS) * 60;
         let recent = |known: &Incident| known.ended.is_none_or(|ended| ended >= oldest);
         state.health.incidents.retain(recent);
+        server::tidy(&mut state, hour);
         drop(state);
         self.write(Write::Prune(hour));
         self.write(Write::Mark {
             name: tables::TIDIED,
             minute,
         });
+    }
+
+    pub fn back_up(&self, folder: &Path, day: &str) {
+        let path = folder.join(format!("bot-{day}.sqlite"));
+        self.write(Write::Backup(path));
     }
 
     pub fn count(&self, command: &'static str, hour: u64) {
@@ -176,12 +185,6 @@ impl Store {
     #[must_use]
     pub fn is_announced(&self, key: &str) -> bool {
         self.state().announced.contains(key)
-    }
-
-    #[must_use]
-    pub fn has_announced(&self, start: &str) -> bool {
-        let state = self.state();
-        state.announced.iter().any(|key| key.starts_with(start))
     }
 
     pub fn announced(&self, key: &str) {

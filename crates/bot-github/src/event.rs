@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use serde::Deserialize;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use crate::topic::{Kind, RawTopic, Topic};
 
@@ -24,11 +26,24 @@ pub struct Release {
     pub body: Option<String>,
     pub html_url: String,
     #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
     pub assets: Vec<Asset>,
     #[serde(default)]
     pub draft: bool,
     #[serde(default)]
     pub prerelease: bool,
+}
+
+impl Release {
+    #[must_use]
+    pub fn published(&self) -> u64 {
+        let known = self.published_at.as_deref().unwrap_or_default();
+        let read = OffsetDateTime::parse(known, &Rfc3339);
+        read.map_or(0, |at| {
+            u64::try_from(at.unix_timestamp()).unwrap_or_default()
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -34,6 +34,8 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     let token = credential("discord-token")?;
     let listener = TcpListener::bind(config.listen).await?;
     let bonk = assembly::bonk(&config.paths);
+    let copies = config.paths.state.join("copies");
+    fs::create_dir_all(&copies)?;
     let site = site(config, &token).await?;
     let bot = Arc::clone(&site.bot);
     let (stop, stopped) = watch::channel(false);
@@ -52,7 +54,7 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     });
     let server = tokio::spawn(server.into_future());
     let gateway = tokio::spawn(listen(Arc::clone(&bot), token, stopped));
-    upkeep::start(&mut tasks, &bot, bonk, &pulse);
+    upkeep::start(&mut tasks, &bot, bonk, &pulse, copies);
     let store = Arc::clone(&bot);
     tasks.spawn(keep_alive(pulse, move || store.store.is_writing()));
     notify("READY=1");
@@ -97,6 +99,7 @@ async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
         settings: config.discord,
     });
     bot.restore_catalog();
+    bot.settle_home();
     Ok(Arc::new(Site {
         bot: Arc::new(bot),
         public_key: PublicKey::parse(&config.public_key)?,

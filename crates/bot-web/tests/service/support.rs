@@ -11,7 +11,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use bot_chat::{Bot, Parts, Settings};
 use bot_core::Knowledge;
-use bot_core::moment::hour_now;
+use bot_core::moment::{self, hour_now};
 use bot_knowledge::{Bonk, Codes, Examples, Reference, Setup};
 use bot_simulation::{Capacity, Machines, Sandbox, Simulator};
 use bot_store::Store;
@@ -47,7 +47,7 @@ fn program(variable: &str) -> Result<PathBuf, Fault> {
 fn settings(invite: Option<&str>) -> Result<Settings, Fault> {
     Ok(serde_json::from_value(json!({
         "application": "100", "guild": GUILD, "site": "https://example.org", "owner": "nobody",
-        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite, "installable": invite.is_some(),
+        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite, "installable": invite.is_some(), "blocked": ["666"],
         "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "bot_log": "5", "catalog": "8"},
         "roles": {"releases": "7", "catalog": "9"}
     }))?)
@@ -113,6 +113,7 @@ pub async fn service_with(
     }
     std::fs::create_dir_all(&folder)?;
     let bot = Arc::new(bot(name, http, github).await?);
+    bot.settle_home();
     let key = SigningKey::from_bytes(&[7; 32]);
     let public = hex(key.verifying_key().as_bytes());
     let site = Site {
@@ -130,6 +131,11 @@ pub async fn service_with(
         bot,
         key,
     })
+}
+
+pub async fn announce(bot: &Arc<Bot>, later: u64) {
+    bot.announce_catalog().await;
+    bot.deliver(moment::now() + later).await;
 }
 
 pub fn hex(bytes: &[u8]) -> String {

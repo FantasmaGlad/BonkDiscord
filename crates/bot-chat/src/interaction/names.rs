@@ -26,7 +26,7 @@ const fn like(counted: &'static str, name: Name) -> Name {
     Name { counted, ..name }
 }
 
-const NAMES: [Name; 22] = [
+const NAMES: [Name; 23] = [
     public("run"),
     like("run", public("Run with Bonk")),
     public("machines"),
@@ -48,6 +48,7 @@ const NAMES: [Name; 22] = [
     public("invite"),
     public("add"),
     private("help"),
+    private("setup"),
     public("bonk"),
 ];
 
@@ -61,7 +62,7 @@ mod tests {
 
     use bot_knowledge::Setup;
     use bot_simulation::Machines;
-    use bot_text::Language::French;
+    use bot_text::Language;
 
     use super::*;
 
@@ -79,27 +80,32 @@ mod tests {
             "roles": {"releases": "7"}
         }))?;
         let sent = crate::commands(&machines, &setup, &settings)?;
-        let mut sent: Vec<&str> = sent.iter().map(|command| command.name.as_str()).collect();
-        let mut known: Vec<&str> = NAMES.iter().map(|name| name.shown).collect();
-        for machine in machines.all() {
-            assert!(
-                French
-                    .get(&format!("data.machine.{}", machine.id))
-                    .is_some()
-            );
-            assert!(French.get(&format!("data.disks.{}", machine.id)).is_some());
+        for command in &sent.everywhere {
+            let on_servers_only = command.name == "setup";
+            let places = command.contexts.as_ref().map_or(0, Vec::len);
+            let installs = command.integration_types.as_ref().map_or(0, Vec::len);
+            let expected = if on_servers_only { (1, 1) } else { (3, 2) };
+            assert_eq!((places, installs), expected, "{}", command.name);
         }
-        for (group, ids) in [
-            ("cpu", setup.cpus.keys().collect::<Vec<_>>()),
-            ("platform", setup.downloads.iter().map(|d| &d.id).collect()),
-            ("manager", setup.packages.iter().map(|p| &p.id).collect()),
-        ] {
-            for id in ids {
-                assert!(
-                    French.get(&format!("data.{group}.{id}")).is_some(),
-                    "{group} {id}"
-                );
+        let mut sent: Vec<&str> = sent
+            .everywhere
+            .iter()
+            .chain(&sent.at_home)
+            .map(|command| command.name.as_str())
+            .collect();
+        let mut known: Vec<&str> = NAMES.iter().map(|name| name.shown).collect();
+        for language in Language::translated() {
+            let has = |group: &str, id: &str| {
+                let key = format!("data.{group}.{id}");
+                assert!(language.get(&key).is_some(), "{} {key}", language.id());
+            };
+            for machine in machines.all() {
+                has("machine", &machine.id);
+                has("disks", &machine.id);
             }
+            setup.cpus.keys().for_each(|id| has("cpu", id));
+            setup.downloads.iter().for_each(|d| has("platform", &d.id));
+            setup.packages.iter().for_each(|p| has("manager", &p.id));
         }
         sent.sort_unstable();
         known.sort_unstable();

@@ -15,5 +15,6 @@ hmac = "0.13.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+time = { version = "0.3.55", features = ["parsing"] }
 tokio = { version = "1", features = ["rt"] }
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }

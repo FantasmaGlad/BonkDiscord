@@ -13,6 +13,7 @@ use twilight_model::channel::Message;
 use twilight_model::channel::message::AllowedMentions;
 use twilight_model::gateway::payload::outgoing::update_presence::UpdatePresencePayload;
 use twilight_model::gateway::presence::{Activity, ActivityType, MinimalActivity, Status};
+use twilight_model::id::Id;
 
 use crate::ask::Ask;
 use crate::bot::Bot;
@@ -22,7 +23,11 @@ use bot_core::moment::hour_now;
 
 pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool>) {
     let mut shard = Shard::with_config(ShardId::ONE, configure(token));
-    let wanted = EventTypeFlags::MESSAGE_CREATE | EventTypeFlags::READY | EventTypeFlags::RESUMED;
+    let wanted = EventTypeFlags::MESSAGE_CREATE
+        | EventTypeFlags::READY
+        | EventTypeFlags::RESUMED
+        | EventTypeFlags::GUILD_CREATE
+        | EventTypeFlags::GUILD_DELETE;
     loop {
         let event = tokio::select! {
             event = shard.next_event(wanted) => event,
@@ -34,9 +39,18 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
                 bot.work
                     .start(async move { answer_mention(&own, &message).await });
             }
-            Some(Ok(Event::Ready(_) | Event::Resumed)) => {
-                tracing::info!("gateway ready");
+            Some(Ok(Event::Ready(ready))) => {
+                let servers: Vec<_> = ready.guilds.iter().map(|known| known.id).collect();
+                tracing::info!(servers = servers.len(), "gateway ready");
                 bot.set_connected(true);
+                bot.meet(&servers).await;
+            }
+            Some(Ok(Event::Resumed)) => bot.set_connected(true),
+            Some(Ok(Event::GuildCreate(server))) => bot.enter(server.id()).await,
+            Some(Ok(Event::GuildDelete(server))) => {
+                if server.unavailable != Some(true) {
+                    bot.leave(server.id);
+                }
             }
             Some(Ok(_)) => bot.set_connected(false),
             Some(Err(error)) => tracing::warn!(%error, "gateway"),
@@ -63,7 +77,7 @@ fn configure(token: String) -> Config {
         name: "/help".to_owned(),
         url: None,
     };
-    let builder = ConfigBuilder::new(token, Intents::GUILD_MESSAGES);
+    let builder = ConfigBuilder::new(token, Intents::GUILD_MESSAGES | Intents::GUILDS);
     match UpdatePresencePayload::new([Activity::from(activity)], false, None, Status::Online) {
         Ok(presence) => builder.presence(presence).build(),
         Err(error) => {
@@ -83,8 +97,12 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
     }
     let ask = Ask {
         bot: Arc::clone(bot),
-        language: Language::default(),
+        language: message
+            .guild_id
+            .map_or_else(Language::default, |server| bot.language_of(server.get())),
         member: author,
+        server: message.guild_id.map(Id::get),
+        manages: false,
     };
     let reply = if request.is_empty() {
         Reply::public(ask.text("mention.empty"))
@@ -111,7 +129,7 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
 }
 
 fn request<'a>(bot: &Bot, message: &'a Message) -> Option<&'a str> {
-    if message.author.bot || message.guild_id != Some(bot.settings.guild) {
+    if message.author.bot || message.guild_id.is_none() || bot.is_blocked(message.guild_id) {
         return None;
     }
     let id = bot.settings.application;

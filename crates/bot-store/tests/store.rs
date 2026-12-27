@@ -29,13 +29,11 @@ fn everything_comes_back_after_a_restart() -> Checked {
         digest: -3,
     };
     let store = Store::open(&path, 1000)?;
-    assert!(!store.has_announced("Bonk "));
     store.count("run", 1000);
     store.count("run", 1000);
     store.count("explain", 999);
     store.save_post(&topic, post);
     store.announced("catalog 9");
-    assert!(!store.has_announced("Bonk "), "a catalog is no release");
     store.announced("Bonk v1.0.0");
     store.close();
 
@@ -44,7 +42,7 @@ fn everything_comes_back_after_a_restart() -> Checked {
     assert_eq!((day[23], day[22], day[0]), (2, 1, 0));
     assert_eq!(store.usage().all_time(), 3);
     assert_eq!(store.post(&topic), Some(post));
-    assert!(store.is_announced("Bonk v1.0.0") && store.has_announced("Bonk "));
+    assert!(store.is_announced("Bonk v1.0.0"));
     store.forget_post(&topic);
     assert!(store.posts().is_empty());
     Ok(())
