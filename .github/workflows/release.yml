@@ -43,13 +43,6 @@ jobs:
       contents: read
       pull-requests: read
 
-  package:
-    name: package
-    needs: analysis
-    uses: ./.github/workflows/package.yml
-    permissions:
-      contents: read
-
   sbom:
     name: sbom (CycloneDX)
     needs: tag
@@ -78,7 +71,7 @@ jobs:
 
   sign:
     name: sign the hashes
-    needs: [package, sbom]
+    needs: [analysis, sbom]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 5

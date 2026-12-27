@@ -121,8 +121,14 @@ async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData)
         "image" => ("image", lookup::image(bot, options.text("name"))),
         "release" => ("release", lookup::release(bot)),
         "install" => ("install", lookup::install(bot, options.text("system"))),
-        "issue" => ("issue", lookup::issue(bot, &options).await),
-        "report" => ("report", report::read(bot, data).await),
+        "issue" => (
+            "issue",
+            lookup::issue(bot, run::author(interaction), &options).await,
+        ),
+        "report" => (
+            "report",
+            report::read(bot, run::author(interaction), data).await,
+        ),
         "help" => ("help", lookup::help(bot)),
         "bonk" => ("bonk", lookup::bonk(interaction, &options)),
         _ => (
