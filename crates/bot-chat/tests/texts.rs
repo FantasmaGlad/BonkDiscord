@@ -26,7 +26,9 @@ fn sources(folder: &Path, found: &mut String) -> std::io::Result<()> {
 
 fn named(source: &str) -> BTreeSet<&str> {
     let words = source.split('"').skip(1).step_by(2);
-    words.filter(|word| !word.contains([' ', '/'])).collect()
+    words
+        .filter(|word| !word.contains([' ', '/']) && !word.ends_with(".toml"))
+        .collect()
 }
 
 #[test]
