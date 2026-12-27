@@ -3,85 +3,163 @@
 # SPDX-FileCopyrightText: 2026 FantasmaGlad
 set -euo pipefail
 
-. /usr/lib/bonk-discord/alert.sh
+. "${BONK_DISCORD_ROOT:-}/usr/lib/bonk-discord/common.sh"
 
 PACKAGE=bonk-discord
-API=https://api.github.com/repos/FantasmaGlad/BonkDiscord
-KEYRING=/usr/share/$PACKAGE/release-key.gpg
-PING=http://127.0.0.1:8787/ping
-PATIENCE=90
+API=https://api.github.com/repos/FantasmaGlad/BonkDiscord/releases
+KEYRING=$ROOT/usr/share/$PACKAGE/release-key.gpg
+PENDING=$STATE_DIRECTORY/pending
+REFUSED=$STATE_DIRECTORY/refused
+TROUBLE=$STATE_DIRECTORY/trouble
+FIRST_REPORT=8
+REMINDER=96
+PATIENCE=${PATIENCE:-90}
+ARCH=$(dpkg --print-architecture)
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
 
-github() {
-  curl -fsSL --retry 3 --max-time 300 -K <(printf 'header = "Authorization: Bearer %s"\n' "$(< "$CREDENTIALS_DIRECTORY/github-token")") "$@"
+finish() {
+  local code=$? count=0
+  rm -rf "$WORK"
+  if [ "$code" -eq 0 ]; then
+    keep "$TROUBLE" 0
+    return
+  fi
+  if [ -f "$TROUBLE" ]; then count=$(< "$TROUBLE"); fi
+  [[ $count =~ ^[0-9]+$ ]] || count=0
+  count=$((count + 1))
+  keep "$TROUBLE" "$count"
+  if [ "$count" -eq "$FIRST_REPORT" ] || [ $((count % REMINDER)) -eq 0 ]; then
+    alert "Updates fail: $count attempts in a row. The installed version stays." || true
+  fi
 }
+trap finish EXIT
 
-asset() {
-  local url
-  url=$(jq -er --arg name "$1" '.assets[] | select(.name == $name) | .url' "$WORK/release.json")
-  github -H 'Accept: application/octet-stream' -o "$WORK/$1" "$url"
-}
-
-refuse() {
-  echo "$VERSION" >> "$STATE_DIRECTORY/refused"
-  alert "Version $VERSION is not installed: $1. Version $INSTALLED stays."
+fail() {
+  echo "$1" >&2
   exit 1
 }
 
+package_state() {
+  dpkg-query -W -f '${db:Status-Status} ${Version}' "$PACKAGE" 2> /dev/null || true
+}
+
+package_file() {
+  echo "$CACHE_DIRECTORY/${PACKAGE}_$1_$ARCH.deb"
+}
+
 serves() {
-  local end=$((SECONDS + PATIENCE))
+  local end=$((SECONDS + PATIENCE)) ping
+  ping=$(local_ping)
   while [ "$SECONDS" -lt "$end" ]; do
-    if [ "$(curl -fsS --max-time 5 "$PING" 2> /dev/null | jq -r .version)" = "$1" ]; then return 0; fi
+    if [ "$(curl -sS --max-time 5 "$ping" 2> /dev/null | jq -r .version 2> /dev/null)" = "$1" ]; then return 0; fi
     sleep 2
   done
   return 1
 }
 
-rehearse() {
-  local root=$WORK/root
-  dpkg-deb -x "$WORK/$DEB" "$root"
-  chmod 755 "$WORK" "$root"
-  {
-    grep -v '^\[paths\]' /etc/$PACKAGE/config.toml
-    printf '\n[paths]\nprograms = "%s"\ndata = "%s"\nstate = "/tmp"\nruntime = "/tmp"\n' \
-      "$root/usr/lib/$PACKAGE" "$root/usr/share/$PACKAGE"
-  } > "$WORK/config.toml"
-  chmod 644 "$WORK/config.toml"
-  runuser -u nobody -- "$root/usr/lib/$PACKAGE/$PACKAGE" check --config "$WORK/config.toml"
+install_package() {
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -q -y -o DPkg::Lock::Timeout=600 \
+    install --no-install-recommends --allow-downgrades "$1"
 }
 
-INSTALLED=$(dpkg-query -W -f '${Version}' $PACKAGE)
-github -o "$WORK/release.json" "$API/releases/latest"
-VERSION=$(jq -er '.tag_name | ltrimstr("v")' "$WORK/release.json")
-[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected version: $VERSION" >&2; exit 1; }
-if ! dpkg --compare-versions "$VERSION" gt "$INSTALLED"; then
-  echo "version $INSTALLED is the latest"
-  exit 0
-fi
-if grep -qxF "$VERSION" "$STATE_DIRECTORY/refused" 2> /dev/null; then
-  echo "version $VERSION was refused before"
-  exit 0
-fi
+refuse() {
+  grep -qxF "$1" "$REFUSED" 2> /dev/null || echo "$1" >> "$REFUSED"
+  rm -f "$PENDING"
+  alert "Version $1 is refused: $2" || true
+}
 
-ARCH=$(dpkg --print-architecture)
-DEB=${PACKAGE}_${VERSION}_$ARCH.deb
-for name in SHA256SUMS SHA256SUMS.asc "$DEB"; do asset "$name"; done
-gpgv --quiet --keyring "$KEYRING" "$WORK/SHA256SUMS.asc" "$WORK/SHA256SUMS" || refuse "its signature is wrong"
-grep -F "  $DEB" "$WORK/SHA256SUMS" > "$WORK/expected" || refuse "its hash is not published"
-(cd "$WORK" && sha256sum --check --strict expected) || refuse "its hash is wrong"
-rehearse || refuse "its rehearsal fails"
+fetch() {
+  local version=$1 folder=$WORK/$1 deb name url
+  deb=${PACKAGE}_${version}_$ARCH.deb
+  mkdir -p "$folder"
+  curl -fsSL --retry 3 --max-time 60 -o "$folder/release.json" "$API/tags/v$version"
+  for name in SHA256SUMS SHA256SUMS.asc "$deb"; do
+    url=$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .browser_download_url' "$folder/release.json")
+    curl -fsSL --retry 3 --max-time 300 -o "$folder/$name" "$url"
+  done
+  gpgv --quiet --keyring "$KEYRING" "$folder/SHA256SUMS.asc" "$folder/SHA256SUMS" \
+    || fail "version $version: the signature of its hashes is wrong"
+  grep -F "  $deb" "$folder/SHA256SUMS" > "$folder/expected" || fail "version $version: its hash is not published"
+  (cd "$folder" && sha256sum --check --strict --quiet expected) || fail "version $version: its hash is wrong"
+  install -m 600 "$folder/$deb" "$(package_file "$version").part"
+  mv "$(package_file "$version").part" "$(package_file "$version")"
+}
 
-install -m 600 "$WORK/$DEB" "$CACHE_DIRECTORY/$DEB"
-PREVIOUS=$CACHE_DIRECTORY/${PACKAGE}_${INSTALLED}_$ARCH.deb
-if dpkg --install "$CACHE_DIRECTORY/$DEB" && serves "$VERSION"; then
-  find "$CACHE_DIRECTORY" -name '*.deb' ! -path "$PREVIOUS" ! -name "$DEB" -delete
-  echo "version $VERSION is installed"
+unpack() {
+  local tree=$WORK/tree
+  dpkg-deb -x "$(package_file "$1")" "$tree"
+  chmod 755 "$WORK" "$tree"
+  {
+    awk '/^\[/ { skip = ($0 == "[paths]") } !skip' "$CONFIG"
+    printf '\n[paths]\nprograms = "%s"\ndata = "%s"\nstate = "/tmp"\nruntime = "/tmp"\n' \
+      "$tree/usr/lib/$PACKAGE" "$tree/usr/share/$PACKAGE"
+  } > "$WORK/config.toml"
+  chmod 644 "$WORK/config.toml"
+}
+
+rehearses() {
+  local program=$WORK/tree/usr/lib/$PACKAGE/$PACKAGE
+  for _ in 1 2; do
+    if runuser -u nobody -- "$program" check --config "$WORK/config.toml"; then return 0; fi
+    sleep 5
+  done
+  return 1
+}
+
+conclude() {
+  local version=$1 previous=$2
+  if [ "$(package_state)" = "installed $version" ] && serves "$version"; then
+    find "$CACHE_DIRECTORY" -name '*.deb*' ! -path "$(package_file "$version")" ! -path "$(package_file "$previous")" -delete
+    rm -f "$PENDING"
+    echo "version $version is installed"
+    return
+  fi
+  if install_package "$(package_file "$previous")" && serves "$previous"; then
+    refuse "$version" "it does not answer. Version $previous is back."
+    return
+  fi
+  refuse "$version" "it does not answer, and version $previous is not back: the service needs attention."
+  exit 1
+}
+
+settle() {
+  local version previous
+  [ -f "$PENDING" ] || return 0
+  read -r version previous < "$PENDING"
+  echo "an installation of version $version was cut"
+  dpkg --configure -a || true
+  if [ "$(package_state)" = "installed $previous" ]; then
+    rm -f "$PENDING"
+    return
+  fi
+  conclude "$version" "$previous"
+}
+
+settle
+read -r state installed <<< "$(package_state)"
+[ "$state" = installed ] || fail "the package is in the state ${state:-absent}"
+curl -fsSL --retry 3 --max-time 60 -o "$WORK/latest.json" "$API/latest"
+version=$(jq -er '.tag_name | ltrimstr("v")' "$WORK/latest.json")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "unexpected version: $version"
+if ! dpkg --compare-versions "$version" gt "$installed"; then
+  echo "version $installed is the latest"
   exit 0
 fi
-if [ -f "$PREVIOUS" ] && dpkg --install --force-downgrade "$PREVIOUS" && serves "$INSTALLED"; then
-  refuse "it does not answer"
+if grep -qxF "$version" "$REFUSED" 2> /dev/null; then
+  echo "version $version was refused before"
+  exit 0
 fi
-echo "$VERSION" >> "$STATE_DIRECTORY/refused"
-alert "Version $VERSION does not answer, and version $INSTALLED is not back: the service needs attention."
-exit 1
+fetch "$version"
+unpack "$version"
+if ! rehearses; then
+  refuse "$version" "its rehearsal fails. Version $installed stays."
+  exit 0
+fi
+[ -f "$(package_file "$installed")" ] || fetch "$installed"
+keep "$PENDING" "$version $installed"
+sync -f "$PENDING"
+if ! install_package "$(package_file "$version")" && [ "$(package_state)" = "installed $installed" ]; then
+  rm -f "$PENDING"
+  fail "version $version is not installed, and version $installed is untouched"
+fi
+conclude "$version" "$installed"

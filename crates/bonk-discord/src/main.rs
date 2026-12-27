@@ -3,6 +3,7 @@
 
 mod assembly;
 mod config;
+mod pulse;
 mod rehearsal;
 mod serve;
 mod supervisor;

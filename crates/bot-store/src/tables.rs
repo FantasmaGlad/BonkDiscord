@@ -10,7 +10,9 @@ use crate::health::{Health, Incident, WINDOW_MINUTES};
 use crate::usage::{KEPT_HOURS, Usage};
 use crate::{Post, Recorded, State, TopicId};
 
-const KEPT_PUBLICATIONS: u64 = 24 * 400;
+pub(crate) const KEPT_PUBLICATIONS: u64 = 24 * 400;
+pub(crate) const KEPT_INCIDENTS: u64 = 24 * 400;
+pub(crate) const TIDIED: &str = "tidied";
 pub(crate) const SCHEMA: &str = include_str!("schema.sql");
 
 pub(crate) enum Write {
@@ -18,6 +20,8 @@ pub(crate) enum Write {
     Answered { hour: u64, bound: u64 },
     Beat { minute: u64, up: bool },
     Incident(Incident),
+    Prune(u64),
+    Mark { name: &'static str, minute: u64 },
     Topic(TopicWrite),
     Catalog(CatalogWrite),
     Follow(FollowWrite),
@@ -39,7 +43,7 @@ pub(crate) enum FollowWrite {
     Stop { member: u64, system: Option<String> },
 }
 
-fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> {
+pub(crate) fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> {
     let window = hour.saturating_sub(WINDOW_MINUTES / 60);
     for (table, oldest) in [
         ("usage", hour.saturating_sub(KEPT_HOURS)),
@@ -49,6 +53,8 @@ fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> {
     ] {
         connection.execute(&format!("DELETE FROM {table} WHERE hour < ?1"), [oldest])?;
     }
+    let oldest = hour.saturating_sub(KEPT_INCIDENTS) * 60;
+    connection.execute("DELETE FROM incidents WHERE ended < ?1", [oldest])?;
     Ok(())
 }
 
@@ -82,6 +88,7 @@ pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State
         publications,
         follows,
         health: health(connection)?,
+        tidied: mark(connection, TIDIED)?,
     })
 }
 
@@ -176,19 +183,25 @@ fn run(transaction: &Transaction<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]
     transaction.prepare_cached(sql)?.execute(values).map(|_| ())
 }
 
-pub(crate) fn apply(to: &Transaction<'_>, write: Write) -> Applied {
+pub(crate) fn apply(to: &Transaction<'_>, write: &Write) -> Applied {
     match write {
-        Write::Count { command, hour } => count(to, command, hour),
+        Write::Count { command, hour } => count(to, command, *hour),
         Write::Answered { hour, bound } => run(
             to,
             "INSERT INTO latency VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET answers = answers + 1",
             params![hour, bound],
         ),
-        Write::Beat { minute, up } => beat(to, minute, up),
+        Write::Beat { minute, up } => beat(to, *minute, *up),
         Write::Incident(new) => run(
             to,
             "INSERT OR REPLACE INTO incidents VALUES (?1, ?2, ?3)",
             params![new.component, new.started, new.ended],
+        ),
+        Write::Prune(hour) => prune(to, *hour),
+        Write::Mark { name, minute } => run(
+            to,
+            "INSERT OR REPLACE INTO marks VALUES (?1, ?2)",
+            params![name, minute],
         ),
         Write::Topic(write) => topic(to, write),
         Write::Catalog(write) => catalog(to, write),
@@ -232,7 +245,7 @@ fn beat(to: &Transaction<'_>, minute: u64, up: bool) -> Applied {
     )
 }
 
-fn topic(to: &Transaction<'_>, write: TopicWrite) -> Applied {
+fn topic(to: &Transaction<'_>, write: &TopicWrite) -> Applied {
     match write {
         TopicWrite::Save(id, post) => run(
             to,
@@ -252,7 +265,7 @@ fn topic(to: &Transaction<'_>, write: TopicWrite) -> Applied {
     }
 }
 
-fn catalog(to: &Transaction<'_>, write: CatalogWrite) -> Applied {
+fn catalog(to: &Transaction<'_>, write: &CatalogWrite) -> Applied {
     match write {
         CatalogWrite::Snapshot(content) => run(
             to,
@@ -267,12 +280,16 @@ fn catalog(to: &Transaction<'_>, write: CatalogWrite) -> Applied {
     }
 }
 
-fn follow(to: &Transaction<'_>, write: FollowWrite) -> Applied {
+fn follow(to: &Transaction<'_>, write: &FollowWrite) -> Applied {
     match write {
         FollowWrite::Start(new) => run(
             to,
             "INSERT OR IGNORE INTO follows VALUES (?1, ?2, ?3)",
-            params![new.member, new.system, new.arch.unwrap_or_default()],
+            params![
+                new.member,
+                new.system,
+                new.arch.as_deref().unwrap_or_default()
+            ],
         ),
         FollowWrite::Stop { member, system } => run(
             to,

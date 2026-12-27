@@ -4,14 +4,17 @@
 use std::fmt;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode};
 
 use crate::State;
 use crate::tables::{self, Write};
 
+const FIRST_WAIT: Duration = Duration::from_millis(250);
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const BATCH: Duration = Duration::from_millis(500);
 const SCHEMA_VERSION: i64 = 1;
 
@@ -75,23 +78,57 @@ impl Database {
         Ok(tables::snapshot(&self.0)?)
     }
 
-    pub(crate) fn follow(mut self, queue: &Receiver<Write>) {
+    pub(crate) fn follow(mut self, queue: &Receiver<Write>, failing: &AtomicBool) {
         while let Ok(first) = queue.recv() {
             let batch = gather(first, queue);
-            let count = batch.len();
-            if let Err(error) = self.save(batch) {
-                tracing::error!(%error, writes = count, "a batch is lost");
+            self.keep(&batch, failing);
+        }
+    }
+
+    fn keep(&mut self, batch: &[Write], failing: &AtomicBool) {
+        let mut wait = FIRST_WAIT;
+        loop {
+            match self.save(batch) {
+                Ok(()) => return failing.store(false, Ordering::Relaxed),
+                Err(error) if is_passing(&error) => {
+                    failing.store(true, Ordering::Relaxed);
+                    tracing::error!(%error, writes = batch.len(), "a batch waits");
+                    std::thread::sleep(wait);
+                    wait = (wait * 2).min(LONGEST_WAIT);
+                }
+                Err(error) if batch.len() == 1 => {
+                    return tracing::error!(%error, "a write is refused");
+                }
+                Err(_) => {
+                    let (first, second) = batch.split_at(batch.len() / 2);
+                    self.keep(first, failing);
+                    return self.keep(second, failing);
+                }
             }
         }
     }
 
-    fn save(&mut self, batch: Vec<Write>) -> rusqlite::Result<()> {
+    fn save(&mut self, batch: &[Write]) -> rusqlite::Result<()> {
         let transaction = self.0.transaction()?;
         for write in batch {
             tables::apply(&transaction, write)?;
         }
         transaction.commit()
     }
+}
+
+fn is_passing(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(
+            ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+                | ErrorCode::DiskFull
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::CannotOpen
+                | ErrorCode::ReadOnly
+        )
+    )
 }
 
 fn gather(first: Write, queue: &Receiver<Write>) -> Vec<Write> {

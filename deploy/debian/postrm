@@ -3,4 +3,10 @@
 # SPDX-FileCopyrightText: 2026 FantasmaGlad
 set -e
 
+if [ "$1" = purge ]; then
+  rm -rf /var/lib/bonk-discord /var/lib/bonk-discord-update /var/cache/bonk-discord-update \
+    /var/lib/bonk-discord-watch /var/lib/private/bonk-discord-watch /etc/bonk-discord
+  rm -f /etc/credstore.encrypted/bonk-discord.*
+fi
+
 #DEBHELPER#

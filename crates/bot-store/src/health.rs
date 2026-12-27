@@ -32,15 +32,17 @@ pub(crate) fn bound(millis: u64) -> u64 {
 }
 
 impl Health {
-    pub(crate) fn beat(&mut self, minute: u64, up: bool) {
+    pub(crate) fn beat(&mut self, minute: u64, up: bool) -> bool {
         self.first.get_or_insert(minute);
-        self.last = Some(minute);
-        if up {
+        let new = self.last.is_none_or(|last| minute > last);
+        self.last = self.last.max(Some(minute));
+        if up && new {
             *self.minutes.entry(minute / 60).or_default() += 1;
         }
         let oldest = minute.saturating_sub(WINDOW_MINUTES) / 60;
         self.minutes.retain(|hour, _| *hour >= oldest);
         self.latency.retain(|(hour, _), _| *hour >= oldest);
+        new
     }
 
     pub(crate) fn note(&mut self, incident: &Incident) {

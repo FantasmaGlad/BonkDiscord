@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 FantasmaGlad
 """Write the notices of the third-party crates the package holds, and fail when one has no license text."""
+import html
 import json
 import platform
 import re
@@ -34,6 +35,13 @@ def texts(crate: dict) -> list[str]:
     return [p.read_text(encoding="utf-8", errors="replace").strip() for p in found]
 
 
+def library() -> str:
+    root = subprocess.run(["rustc", "--print", "sysroot"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    page = Path(root, "share/doc/rust/COPYRIGHT-library.html").read_text(encoding="utf-8")
+    text = html.unescape(re.sub(r"<[^>]+>", "", page.split("<body>", 1)[-1]))
+    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+
 def main() -> int:
     command = ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET]
     metadata = json.loads(subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout)
@@ -47,6 +55,7 @@ def main() -> int:
     parts = ["Third-party software in bonk-discord\n", *(f"{p['name']} {p['version']}: {p['license']}" for p in crates)]
     parts += [f"\n{'=' * 72}\nbonk\n\n{f.read_text(encoding='utf-8').strip()}" for f in sorted(TOOLS.glob("bonk-*.txt"))]
     parts += [f"\n{'=' * 72}\n{p['name']} {p['version']}: {p['license']}\n\n" + "\n\n".join(texts(p)) for p in crates]
+    parts.append(f"\n{'=' * 72}\nRust standard library\n\n{library()}")
     Path(sys.argv[1]).write_text("\n".join(parts) + "\n", encoding="utf-8")
     print(f"{len(crates)} crates")
     return 0

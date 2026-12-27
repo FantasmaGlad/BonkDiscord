@@ -6,8 +6,7 @@ Documentation=https://discord.bonk-os.app
 Wants=network-online.target
 After=network-online.target
 ConditionPathExists=/etc/bonk-discord/config.toml
-StartLimitIntervalSec=300
-StartLimitBurst=5
+StartLimitIntervalSec=0
 
 [Service]
 Type=notify
@@ -15,6 +14,8 @@ ExecStartPre=/usr/lib/bonk-discord/bonk-discord check
 ExecStart=/usr/lib/bonk-discord/bonk-discord serve
 Restart=always
 RestartSec=5
+RestartSteps=6
+RestartMaxDelaySec=5min
 TimeoutStartSec=120
 TimeoutStopSec=20
 WatchdogSec=60

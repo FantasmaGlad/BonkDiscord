@@ -42,12 +42,33 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      id-token: write
+      attestations: write
+
+  codeql:
+    name: code analysis
+    needs: tag
+    uses: ./.github/workflows/code-security.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  dependencies:
+    name: dependencies
+    needs: tag
+    uses: ./.github/workflows/dependencies.yml
+    permissions:
+      contents: read
 
   sbom:
     name: sbom (CycloneDX)
     needs: tag
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,7 +81,15 @@ jobs:
           cargo install --locked --version 0.5.10 cargo-cyclonedx
           cargo cyclonedx --format json --spec-version 1.6 --override-filename bonk-discord.cdx
           mkdir sbom
-          cp crates/bonk-discord/bonk-discord.cdx.json sbom/
+          jq --slurpfile bonk .github/bonk.json '.components += [{type: "application", name: "bonk", version: $bonk[0].version,
+            purl: "pkg:github/FantasmaGlad/Bonk@v\($bonk[0].version)", licenses: [{license: {id: "MIT"}}],
+            description: "bonk-cli archives, x86_64 and aarch64",
+            hashes: [$bonk[0].sha256[] | {alg: "SHA-256", content: .}]}]' \
+            crates/bonk-discord/bonk-discord.cdx.json > sbom/bonk-discord.cdx.json
+      - name: Provenance attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: sbom/bonk-discord.cdx.json
       - name: Keep the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -71,20 +100,38 @@ jobs:
 
   sign:
     name: sign the hashes
-    needs: [analysis, sbom]
+    needs: [analysis, codeql, dependencies, sbom]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      id-token: write
-      attestations: write
+      contents: read
+      attestations: read
     steps:
-      - name: Fetch the files
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "{package-*,sbom}"
+          pattern: package-a*64
           merge-multiple: true
           path: dist
+      - name: Fetch the SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: dist
+      - name: Check that each file was built and attested by this release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          sha256sum -- "bonk-discord_${version}_amd64.deb" "bonk-discord_${version}_arm64.deb" bonk-discord.cdx.json > SHA256SUMS
+          test "$(find . -type f | wc -l)" -eq 4
+          ../.github/scripts/attested.sh "$GITHUB_REF_NAME"
       - name: Hash and sign
         working-directory: dist
         env:
@@ -94,17 +141,14 @@ jobs:
           GNUPGHOME=$(mktemp -d)
           export GNUPGHOME
           gpg --batch --quiet --import <<< "$KEY"
-          for arch in amd64 arm64; do cp -- bonk-discord_*_"$arch".deb "bonk-discord_$arch.deb"; done
+          for arch in amd64 arm64; do
+            cp -- "bonk-discord_${GITHUB_REF_NAME#v}_$arch.deb" "bonk-discord_$arch.deb"
+          done
           sha256sum -- *.deb *.json > SHA256SUMS
           gpg --batch --yes --local-user "$FINGERPRINT" --digest-algo SHA512 --armor --detach-sign SHA256SUMS
           gpg --batch --verify SHA256SUMS.asc SHA256SUMS
           rm -rf "$GNUPGHOME"
           cat SHA256SUMS
-      - name: Provenance attestation
-        if: ${{ !github.event.repository.private }}
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: dist/*
       - name: Keep the signed files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -137,4 +181,4 @@ jobs:
             echo "Hashes: \`SHA256SUMS\`, signed by the release key (\`SHA256SUMS.asc\`, [bonk-discord-release-key.asc](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/security/bonk-discord-release-key.asc)). SBOM: \`bonk-discord.cdx.json\`."
           } > notes.md
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Bonk Discord ${TAG#v} ($(date -u +%F))" --notes-file notes.md dist/*
+            --title "BonkDiscord ${TAG#v} ($(date -u +%F))" --notes-file notes.md dist/*
