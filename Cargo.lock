@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "bonk-discord"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "axum",
  "bot-catalog",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "bot-catalog"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "bot-knowledge",
  "serde",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "bot-chat"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "bot-catalog",
  "bot-github",
@@ -168,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "bot-github"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hmac",
  "serde",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "bot-knowledge"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "bot-runner"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "rustix",
  "serde",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "bot-simulation"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "bot-runner",
  "serde",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "bot-store"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "rusqlite",
  "tracing",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "bot-web"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "axum",
  "bot-catalog",

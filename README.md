@@ -9,12 +9,14 @@
 </p>
 
 <p align="center">
+  <a href="https://discord.bonk-os.app/join"><b>Join the server</b></a>,
   <a href="https://discord.bonk-os.app">discord.bonk-os.app</a>,
   <a href="https://discord.bonk-os.app/discord">Commands</a>,
   <a href="https://bonk-os.app">Bonk</a>
 </p>
 
 <p align="center">
+  <a href="https://discord.bonk-os.app/join"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the Discord server"></a>
   <a href="https://github.com/FantasmaGlad/BonkDiscord/actions/workflows/ci.yml"><img src="https://github.com/FantasmaGlad/BonkDiscord/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://discord.bonk-os.app"><img src="https://discord.bonk-os.app/badge.svg" alt="State of the bot"></a>
 </p>

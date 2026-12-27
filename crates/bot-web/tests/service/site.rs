@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use crate::support::{Fault, SECRET, Service, command, hex, service};
+use crate::support::{Fault, INVITE, SECRET, Service, command, hex, service};
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use bot_chat::moment;
@@ -264,5 +264,23 @@ async fn github_events_need_their_signature() -> Result<(), Fault> {
     let signature = format!("sha256={}", hex(&mac.finalize().into_bytes()));
     let (status, _) = service.send(post(signature)?).await?;
     assert_eq!(status, StatusCode::ACCEPTED);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_invitation_shows_only_when_the_server_is_open() -> Result<(), Fault> {
+    let closed = service("closed-server").await?;
+    let (_, page) = closed.get("/join").await?;
+    assert!(page.contains("not open yet") && page.contains("noindex"));
+    assert!(!closed.get("/sitemap.xml").await?.1.contains("/join"));
+    let open = service("open-server").await?;
+    let request = Request::get("/join").body(Body::empty())?;
+    let answer = open.router.clone().oneshot(request).await?;
+    assert_eq!(answer.headers()["refresh"], format!("2; url={INVITE}"));
+    let page = to_bytes(answer.into_body(), 1 << 20).await?;
+    let page = String::from_utf8(page.to_vec())?;
+    assert!(page.contains(INVITE) && page.contains("og:image"));
+    assert!(open.get("/sitemap.xml").await?.1.contains("/join"));
+    assert!(open.get("/").await?.1.contains("Join the server</a></div>"));
     Ok(())
 }
