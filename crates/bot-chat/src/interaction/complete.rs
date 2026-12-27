@@ -3,7 +3,6 @@
 
 use bot_catalog::{Field, Image, Value};
 use bot_knowledge::ErrorCode;
-use bot_text::Language;
 use twilight_model::application::command::{CommandOptionChoice, CommandOptionChoiceValue};
 use twilight_model::application::interaction::application_command::{
     CommandData, CommandOptionValue,
@@ -70,13 +69,10 @@ fn images(found: &[&Image]) -> Vec<CommandOptionChoice> {
 }
 
 pub(super) fn label(ask: &Ask, value: &Value) -> String {
-    let name = match (ask.language, &value.french) {
-        (Language::French, Some(french)) => french,
-        _ => &value.name,
-    };
+    let name = value.name(ask.language.id());
     match value.images {
         Some(images) => format!("{name} ({})", ask.language.count("find.images", images)),
-        None => name.clone(),
+        None => name.to_owned(),
     }
 }
 

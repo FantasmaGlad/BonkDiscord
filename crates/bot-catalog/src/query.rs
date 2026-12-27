@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::catalog::Catalog;
 use crate::image::Image;
@@ -48,8 +48,8 @@ impl Field {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Value {
     pub id: String,
-    pub name: String,
-    pub french: Option<String>,
+    name: String,
+    names: BTreeMap<String, String>,
     pub images: Option<usize>,
 }
 
@@ -58,14 +58,32 @@ impl Value {
         Self {
             id: id.to_owned(),
             name: name.to_owned(),
-            french: None,
+            names: BTreeMap::new(),
             images: None,
         }
     }
 
+    fn translated(id: &str, names: &HashMap<String, serde_json::Value>) -> Self {
+        let names = names.iter();
+        let names = names
+            .filter_map(|(language, name)| Some((language.clone(), name.as_str()?.to_owned())));
+        let names: BTreeMap<String, String> = names.collect();
+        let name = names.get("en").map_or(id, String::as_str).to_owned();
+        Self {
+            names,
+            ..Self::new(id, &name)
+        }
+    }
+
+    #[must_use]
+    pub fn name(&self, language: &str) -> &str {
+        self.names.get(language).unwrap_or(&self.name)
+    }
+
     fn names(&self) -> impl Iterator<Item = String> {
-        let names = [Some(&self.name), self.french.as_ref(), Some(&self.id)];
-        names.into_iter().flatten().map(|name| name.to_lowercase())
+        let own = [&self.name, &self.id].into_iter();
+        own.chain(self.names.values())
+            .map(|name| name.to_lowercase())
     }
 
     fn matches(&self, typed: &str) -> bool {
@@ -176,11 +194,7 @@ impl Catalog {
             }
             Field::Usage => {
                 let uses = self.uses().iter();
-                uses.map(|u| Value {
-                    french: u.french.clone(),
-                    ..Value::new(&u.id, &u.name)
-                })
-                .collect()
+                uses.map(|u| Value::translated(&u.id, &u.names)).collect()
             }
             _ => self.counted(field),
         };

@@ -90,7 +90,7 @@ pub(crate) async fn cli(State(site): Shared) -> Json<Value> {
     let knowledge = &site.bot.knowledge;
     let refused = COMMANDS.iter().filter_map(|rule| {
         let why = rule.refused?;
-        Some(json!({"command": rule.name, "reason": Language::English.text(&format!("reason.{}", why.id()))}))
+        Some(json!({"command": rule.name, "reason": Language::ENGLISH.text(&format!("reason.{}", why.id()))}))
     });
     let machines = site.bot.simulator.machines().all().iter();
     let machines = machines

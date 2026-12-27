@@ -3,10 +3,11 @@
 
 use bot_knowledge::{Edition, Setup};
 use bot_simulation::Machines;
-use bot_text::Language;
 use serde_json::{Value, json};
 
-use super::build::{FILE, MEMBER, NUMBER, TEXT, choice, chosen, option, searched, slash, with};
+use super::build::{
+    FILE, MEMBER, NUMBER, TEXT, choice, chosen, for_managers, option, searched, slash, with,
+};
 use super::catalog;
 use crate::settings::Settings;
 
@@ -26,12 +27,8 @@ fn run(machines: &Machines) -> Value {
 
 fn edition() -> Value {
     let known = Edition::ALL.map(|edition| {
-        let title = |language: Language| language.text(&format!("edition.{}", edition.id()));
-        choice(
-            title(Language::English),
-            title(Language::French),
-            edition.id(),
-        )
+        let key = format!("edition.{}", edition.id());
+        choice(edition.id(), |language| language.text(&key))
     });
     with(
         option(TEXT, "edition", "edition", false),
@@ -69,7 +66,7 @@ fn packages(setup: &Setup) -> Value {
     )
 }
 
-fn issue(repositories: &[String]) -> Value {
+pub(super) fn issue(repositories: &[String]) -> Value {
     let known = repositories.iter().map(|r| (r.as_str(), r.as_str()));
     let number = option(NUMBER, "number", "number", true);
     let repository = option(TEXT, "repository", "repository", false);
@@ -92,8 +89,8 @@ pub(super) fn commands(machines: &Machines, setup: &Setup, settings: &Settings) 
         simple("release"),
         download(setup),
         packages(setup),
-        issue(&settings.repositories),
         slash("diagnose", vec![option(FILE, "file", "report", true)]),
+        for_managers(simple("setup")),
         simple("help"),
         slash("bonk", vec![option(MEMBER, "member", "member", true)]),
     ]);

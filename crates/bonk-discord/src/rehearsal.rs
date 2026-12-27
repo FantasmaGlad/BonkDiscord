@@ -30,7 +30,7 @@ pub(crate) async fn check(config: Config) -> Result<(), Fault> {
         "bonk-discord {} with bonk {}: {} commands, {} machines, {} error codes",
         env!("CARGO_PKG_VERSION"),
         knowledge.version,
-        expected.len(),
+        expected.everywhere.len() + expected.at_home.len(),
         simulator.machines().all().len(),
         knowledge.codes.all().len()
     );

@@ -137,12 +137,30 @@ fn discord(method: &Method, path: &str) -> Response {
             json!({"id": "77", "type": 11, "message": message("77", "77")})
         }
         ("POST", "/users/@me/channels") => json!({"id": "88", "type": 1}),
-        ("GET", path) if path.starts_with("/guilds/200/members/") => member(),
+        ("GET", path) if path.contains("/members/") => member(),
+        ("GET", "/guilds/300/roles") => json!([
+            role("300", "35840", false),
+            role("301", "0", false),
+            role("302", "0", true)
+        ]),
+        ("GET", "/channels/60") => {
+            json!({"id": "60", "type": 0, "guild_id": "300", "permission_overwrites": []})
+        }
+        ("GET", "/channels/61") => {
+            json!({"id": "61", "type": 0, "guild_id": "300", "permission_overwrites": [
+            {"id": "300", "type": 0, "allow": "0", "deny": "2048"}]})
+        }
         ("PATCH", "/channels/77") => json!({"id": "77", "type": 11}),
         ("DELETE", _) => return StatusCode::NO_CONTENT.into_response(),
         _ => message("99", "1"),
     };
     axum::Json(body).into_response()
+}
+
+fn role(id: &str, permissions: &str, mentionable: bool) -> Value {
+    json!({"id": id, "name": id, "permissions": permissions, "mentionable": mentionable, "managed": false,
+        "color": 0, "colors": {"primary_color": 0, "secondary_color": null, "tertiary_color": null},
+        "hoist": false, "position": 0, "flags": 0})
 }
 
 fn member() -> Value {

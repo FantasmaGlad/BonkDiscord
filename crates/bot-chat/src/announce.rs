@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use bot_github::{Release, Topic};
-use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 
 use crate::bot::Bot;
 use crate::text;
@@ -24,16 +23,10 @@ impl Bot {
         let product = self.settings.product.clone();
         match self.github.latest_release(&product).await {
             Ok(release) => {
-                let known = self.store.has_announced(&key(&product, ""));
                 self.checks
                     .note(Component::GitHub, true, moment::now() / 60);
-                let name = key(&product, &release.tag_name);
-                if known {
-                    self.announce(&name, &release).await;
-                } else {
-                    self.store.announced(&name);
-                }
                 self.knowledge.set_release(release);
+                self.plan();
                 true
             }
             Err(error) => {
@@ -69,34 +62,6 @@ impl Bot {
             && self.post(self.settings.channels.github_feed, line).await
         {
             self.store.announced(key);
-        }
-    }
-
-    async fn announce(&self, key: &str, release: &Release) {
-        let _turn = self.announcing.lock().await;
-        if self.store.is_announced(key) {
-            return;
-        }
-        let role = self.settings.roles.releases;
-        let content = format!("{}\n<{}>\n<@&{role}>", describe(release), release.html_url);
-        let mentions = AllowedMentions {
-            roles: vec![role],
-            ..AllowedMentions::default()
-        };
-        let sent = self
-            .http
-            .create_message(self.settings.channels.announcements)
-            .content(&content)
-            .flags(MessageFlags::SUPPRESS_EMBEDS)
-            .allowed_mentions(Some(&mentions))
-            .await;
-        match sent {
-            Ok(_) => self.store.announced(key),
-            Err(error) => {
-                tracing::error!(%error, "a release is not announced");
-                self.log(&format!("{} is not announced: {error}", release.tag_name))
-                    .await;
-            }
         }
     }
 

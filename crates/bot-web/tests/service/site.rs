@@ -317,7 +317,7 @@ async fn the_invitation_shows_only_when_the_server_is_open() -> Result<(), Fault
     assert!(open.get("/sitemap.xml").await?.1.contains("/join"));
     let (_, page) = open.get("/").await?;
     assert!(page.contains("href=\"/join\">Join the server</a>"));
-    assert!(page.contains("client_id=100&amp;permissions=52224"));
+    assert!(page.contains("client_id=100"));
     assert!(!closed.get("/").await?.1.contains("Add to your server"));
     Ok(())
 }

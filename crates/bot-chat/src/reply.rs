@@ -14,13 +14,14 @@ use crate::text;
 
 pub(crate) const LIMIT: usize = 2000;
 const MAX_BUTTONS: usize = 5;
+const MAX_ROWS: usize = 5;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Reply {
     pub(crate) text: String,
     pub(crate) private: bool,
     pub(crate) buttons: Vec<Button>,
-    pub(crate) menu: Option<SelectMenu>,
+    pub(crate) menus: Vec<SelectMenu>,
     pub(crate) file: Option<Attachment>,
 }
 
@@ -34,6 +35,22 @@ fn button(label: &str) -> Button {
         sku_id: None,
         style: ButtonStyle::Secondary,
         url: None,
+    }
+}
+
+pub(crate) fn menu(id: &str, hint: &str) -> SelectMenu {
+    SelectMenu {
+        channel_types: None,
+        custom_id: id.to_owned(),
+        default_values: None,
+        disabled: false,
+        id: None,
+        kind: SelectMenuType::Text,
+        max_values: None,
+        min_values: None,
+        options: None,
+        placeholder: Some(hint.to_owned()),
+        required: None,
     }
 }
 
@@ -70,21 +87,16 @@ impl Reply {
         self
     }
 
-    pub(crate) fn choose(mut self, id: &str, hint: &str, choices: Vec<SelectMenuOption>) -> Self {
-        self.menu = Some(SelectMenu {
-            channel_types: None,
-            custom_id: id.to_owned(),
-            default_values: None,
-            disabled: false,
-            id: None,
-            kind: SelectMenuType::Text,
-            max_values: None,
-            min_values: None,
-            options: Some(choices),
-            placeholder: Some(hint.to_owned()),
-            required: None,
-        });
+    pub(crate) fn pick(mut self, menu: SelectMenu) -> Self {
+        self.menus.push(menu);
         self
+    }
+
+    pub(crate) fn choose(self, id: &str, hint: &str, choices: Vec<SelectMenuOption>) -> Self {
+        self.pick(SelectMenu {
+            options: Some(choices),
+            ..menu(id, hint)
+        })
     }
 
     pub(crate) fn content(&self) -> String {
@@ -92,11 +104,13 @@ impl Reply {
     }
 
     pub(crate) fn components(&self) -> Vec<Component> {
-        let buttons = self.buttons.iter().take(MAX_BUTTONS).cloned();
-        let menu = self.menu.iter().cloned().map(Component::SelectMenu);
-        [menu.collect(), buttons.map(Component::Button).collect()]
-            .into_iter()
-            .filter(|row: &Vec<Component>| !row.is_empty())
+        let menus = self.menus.iter().cloned();
+        let menus = menus.map(|menu| vec![Component::SelectMenu(menu)]);
+        let buttons = self.buttons.chunks(MAX_BUTTONS);
+        let buttons = buttons.map(|row| row.iter().cloned().map(Component::Button).collect());
+        menus
+            .chain(buttons)
+            .take(MAX_ROWS)
             .map(|components| {
                 Component::ActionRow(ActionRow {
                     components,

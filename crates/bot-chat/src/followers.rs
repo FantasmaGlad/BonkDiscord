@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use bot_catalog::{Change, Publication};
+use bot_catalog::{Change, Filter, Publication};
 use bot_store::Follow;
 use bot_text::Language;
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
@@ -12,20 +12,12 @@ use twilight_model::id::marker::UserMarker;
 
 use crate::bot::Bot;
 use crate::digest;
-use crate::refused::{self, CLOSED_MESSAGES, UNKNOWN_MEMBER};
+use crate::refused::{self, CLOSED_MESSAGES};
 use crate::reply::Reply;
 
 const MAX_STOPS: usize = 4;
 
 type Sent = Result<(), Box<dyn std::error::Error + Send + Sync>>;
-
-fn concerns(follow: &Follow, change: &Change) -> bool {
-    let arch = match (&follow.arch, &change.arch) {
-        (Some(wanted), Some(found)) => wanted == found,
-        _ => true,
-    };
-    follow.system == change.family && arch
-}
 
 fn members(follows: &[Follow]) -> BTreeSet<u64> {
     follows.iter().map(|follow| follow.member).collect()
@@ -42,43 +34,24 @@ impl Bot {
 
     async fn catch_up(&self, member: Id<UserMarker>, publications: &[&Publication]) {
         let told = self.store.told(member.get());
-        let own = self.store.followed_by(member.get());
+        let own = self.store.followed_by(member.get()).into_iter();
+        let own: Vec<Filter> = own
+            .map(|follow| Filter {
+                system: Some(follow.system),
+                arch: follow.arch,
+            })
+            .collect();
         for publication in publications.iter().filter(|known| known.sequence > told) {
-            let concerned = |change: &&Change| own.iter().any(|follow| concerns(follow, change));
+            let concerned = |change: &&Change| own.iter().any(|filter| filter.concerns(change));
             let changes: Vec<&Change> = publication.changes.iter().filter(concerned).collect();
             if changes.is_empty() {
                 continue;
-            }
-            if !self.is_still_here(member).await {
-                return;
             }
             if let Err(error) = self.tell(member, &changes, publication.sequence).await {
                 tracing::error!(%error, "a follower is not told");
                 return;
             }
             self.store.mark_told(member.get(), publication.sequence);
-        }
-    }
-
-    pub async fn forget_departed(&self) {
-        for member in members(&self.store.follows()) {
-            if let Some(id) = Id::new_checked(member) {
-                self.is_still_here(id).await;
-            }
-        }
-    }
-
-    async fn is_still_here(&self, member: Id<UserMarker>) -> bool {
-        match self.http.guild_member(self.settings.guild, member).await {
-            Ok(_) => true,
-            Err(error) if refused::code(&error) == Some(UNKNOWN_MEMBER) => {
-                self.store.unfollow(member.get(), None);
-                false
-            }
-            Err(error) => {
-                tracing::warn!(%error, "a member is not read");
-                false
-            }
         }
     }
 

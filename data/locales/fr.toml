@@ -2,12 +2,21 @@ catalog_missing = "Le catalogue n'est pas chargé. Réessayez dans une minute."
 failed = "La commande a échoué. Réessayez."
 expired = "Ce bouton a expiré. Relancez la commande."
 changed = "Cette commande a changé. Rechargez Discord, puis réessayez."
+blocked = "Le robot ne sert pas ce serveur."
 publisher = "Éditeur"
 download_link = "Télécharger"
 all_files = "Tous les fichiers"
 
+[format]
+language = "Français"
+locales = "fr"
+single = "0 1"
+point = ","
+byte = "o"
+
 [limit]
 member = "Trop de commandes. Réessayez dans {seconds} s."
+server = "Ce serveur envoie trop de commandes. Réessayez dans {seconds} s."
 
 [channel]
 stable = "stable"
@@ -261,6 +270,7 @@ help = "Lister les commandes de ce robot"
 bonk = "Bonker un membre"
 invite = "Obtenir l'invitation du serveur de Bonk"
 add = "Ajouter ce robot à votre serveur ou à votre compte"
+setup = "Choisir ce que le robot annonce sur ce serveur"
 
 [option]
 command = "La commande, par exemple : bonk list --all"
@@ -288,6 +298,82 @@ number = "Son numéro"
 repository = "Son dépôt"
 report = "Le fichier JSON qu'écrit bonk diagnose"
 member = "Le membre à bonker"
+
+[topic]
+catalog = "Changements du catalogue"
+release = "Versions de Bonk"
+incident = "Pannes du robot"
+
+[pause]
+channel = "le salon n'existe plus"
+access = "le robot ne peut pas y écrire"
+
+[incident]
+open = "**{part} ne fonctionne plus** depuis {start}. L'état est sur <{page}>."
+closed = "**{part} fonctionne de nouveau.** Panne du {start} au {end}."
+service = "Le robot"
+discord = "La liaison avec Discord"
+simulation = "La simulation"
+catalog = "La lecture du catalogue"
+github = "La lecture de GitHub"
+storage = "Le stockage"
+
+[setup]
+manage = "Régler le robot demande la permission « Gérer le serveur »."
+title = "Bonk sur ce serveur"
+language = "Langue des annonces : {language}."
+language_hint = "Langue des annonces"
+none = "Aucune annonce. Le robot répond aux commandes et n'annonce rien."
+list = "Annonces"
+line = "{topic} dans {channel}{role} : {filter}"
+role = ", pour {role}"
+every = "tous les systèmes"
+detail = "tout"
+paused = "En pause, {reason}. Ouvrez-la et enregistrez-la pour la relancer."
+add = "Ajouter une annonce"
+change = "Modifier une annonce"
+full = "Un serveur a {limit} annonces au plus."
+data = "Données"
+back = "Retour"
+expired = "Cet écran a expiré. Relancez `/setup`."
+
+[draft]
+channel = "Salon : {channel}"
+channel_none = "Salon : à choisir ci-dessous"
+channel_hint = "Choisissez le salon"
+role = "Rôle notifié : {role}"
+role_none = "Rôle notifié : aucun"
+role_hint = "Rôle à notifier, facultatif"
+systems = "Systèmes : {filter}"
+systems_button = "Systèmes"
+systems_title = "Systèmes de cette annonce"
+systems_label = "Noms, séparés par des virgules"
+systems_help = "Par exemple : glf os, debian arm64. Vide pour tous les systèmes."
+unknown = "Le catalogue n'a pas de système nommé {names}. Rien n'est changé."
+save = "Enregistrer"
+try = "Essayer"
+remove = "Retirer"
+sure = "**Retirer cette annonce ?**"
+saved = "L'annonce est enregistrée."
+removed = "L'annonce est retirée."
+tried = "Un exemple est envoyé dans {channel}, sans notifier personne."
+sample = "Exemple demandé par <@{member}>."
+nothing = "Rien à montrer pour l'instant : les annonces arriveront ici."
+
+[check]
+missing = "Il manque au robot dans {channel} : {rights}. Donnez-les à son rôle, puis enregistrez."
+view = "Voir le salon"
+send = "Envoyer des messages"
+attach = "Joindre des fichiers"
+role = "Le rôle {role} est écrit mais ne notifie personne : autorisez tout le monde à le mentionner, ou donnez au robot le droit de mentionner tous les rôles."
+silent = "Discord n'a pas répondu. Réessayez."
+
+[data_screen]
+text = "**Ce que le robot garde de ce serveur**\nSon identifiant, la langue de ses annonces et, pour chaque annonce, le sujet, le salon, le rôle et les systèmes. Les commandes sont comptées sans le serveur. Quand le robot part, tout cela est effacé après 30 jours."
+erase = "Tout effacer"
+sure = "**Effacer les {n} annonces et la langue de ce serveur ?** C'est irréversible."
+yes = "Oui, effacer"
+done = "Tout est effacé. Le robot répond toujours aux commandes."
 
 [data.cpu]
 x86_64 = "x86_64 : la plupart des PC"

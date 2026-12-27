@@ -8,8 +8,18 @@ use bot_text::{Language, keys};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-const BUILT: [&str; 7] = [
-    "edition.", "change.", "channel.", "command.", "compare.", "option.", "reason.",
+const BUILT: [&str; 11] = [
+    "format.",
+    "incident.",
+    "pause.",
+    "topic.",
+    "edition.",
+    "change.",
+    "channel.",
+    "command.",
+    "compare.",
+    "option.",
+    "reason.",
 ];
 
 fn sources(folder: &Path, found: &mut String) -> std::io::Result<()> {
@@ -43,17 +53,17 @@ fn every_text_is_used_and_every_text_used_exists() -> Outcome {
         &mut source,
     )?;
     let used = named(&source);
-    for key in keys(Language::English) {
+    for key in keys(Language::ENGLISH) {
         let start = key.trim_end_matches(".one").trim_end_matches(".many");
         let built = BUILT.iter().any(|group| key.starts_with(group));
         assert!(built || used.contains(start), "{key} is used nowhere");
     }
-    let groups: BTreeSet<&str> = keys(Language::English)
+    let groups: BTreeSet<&str> = keys(Language::ENGLISH)
         .into_iter()
         .filter_map(|key| Some(key.split_once('.')?.0))
         .collect();
     for word in used {
-        let known = |key: &str| Language::English.get(key).is_some();
+        let known = |key: &str| Language::ENGLISH.get(key).is_some();
         if let Some((group, rest)) = word.split_once('.')
             && groups.contains(group)
             && !rest.contains(['{', '.'])

@@ -2,15 +2,8 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use serde::Deserialize;
-use twilight_model::guild::Permissions;
 use twilight_model::id::Id;
 use twilight_model::id::marker::{ApplicationMarker, ChannelMarker, GuildMarker, RoleMarker};
-
-const NEEDED: u64 = Permissions::VIEW_CHANNEL
-    .union(Permissions::SEND_MESSAGES)
-    .union(Permissions::EMBED_LINKS)
-    .union(Permissions::ATTACH_FILES)
-    .bits();
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Settings {
@@ -25,6 +18,8 @@ pub struct Settings {
     pub invite: Option<String>,
     #[serde(default)]
     pub installable: bool,
+    #[serde(default)]
+    pub blocked: Vec<Id<GuildMarker>>,
     pub channels: Channels,
     pub roles: Roles,
 }
@@ -51,9 +46,8 @@ impl Settings {
     #[must_use]
     pub fn install_link(&self) -> Option<String> {
         let application = self.application;
-        self.installable.then(|| {
-            format!("https://discord.com/oauth2/authorize?client_id={application}&permissions={NEEDED}&scope=bot+applications.commands")
-        })
+        self.installable
+            .then(|| format!("https://discord.com/oauth2/authorize?client_id={application}"))
     }
 }
 

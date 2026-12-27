@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ const GITHUB_RETRY: Duration = Duration::from_secs(300);
 const CATALOG_PERIOD: Duration = Duration::from_secs(300);
 const MINUTE: Duration = Duration::from_secs(60);
 const SIMULATION_PERIOD: Duration = Duration::from_secs(300);
+const DELIVERY_PERIOD: Duration = Duration::from_secs(20);
 const TIDY_PERIOD: Duration = Duration::from_secs(900);
 const FIRST_WAIT: Duration = Duration::from_secs(5);
 const LONGEST_WAIT: Duration = Duration::from_secs(300);
@@ -27,13 +29,15 @@ pub(crate) fn start(
     bot: &Arc<Bot>,
     bonk: Bonk,
     pulse: &Arc<Pulse>,
+    copies: PathBuf,
 ) {
     let (bots, pulses) = (|| Arc::clone(bot), || Arc::clone(pulse));
     tasks.spawn(follow_catalog(bots(), bonk, pulses()));
     tasks.spawn(follow_github(bots(), pulses()));
     tasks.spawn(watch_simulation(bots(), pulses()));
     tasks.spawn(beat(bots(), pulses()));
-    tasks.spawn(tidy(bots()));
+    tasks.spawn(tidy(bots(), copies));
+    tasks.spawn(deliver(bots(), pulses()));
 }
 
 pub(crate) async fn register(bot: Arc<Bot>) {
@@ -116,17 +120,31 @@ async fn beat(bot: Arc<Bot>, pulse: Arc<Pulse>) -> &'static str {
     loop {
         ticks.tick().await;
         bot.beat(moment::now() / 60);
+        bot.plan();
         pulse.beat("heartbeat");
     }
 }
 
-async fn tidy(bot: Arc<Bot>) -> &'static str {
+async fn tidy(bot: Arc<Bot>, copies: PathBuf) -> &'static str {
     loop {
         let minute = moment::now() / 60;
         if bot.store.is_untidy(minute) {
             bot.store.tidy(minute);
-            bot.forget_departed().await;
+            bot.store.back_up(&copies, &moment::day(minute * 60));
         }
         tokio::time::sleep(TIDY_PERIOD).await;
+    }
+}
+
+async fn deliver(bot: Arc<Bot>, pulse: Arc<Pulse>) -> &'static str {
+    loop {
+        let sent = bot.deliver(moment::now()).await;
+        pulse.beat("delivery");
+        if sent == 0 {
+            tokio::select! {
+                () = tokio::time::sleep(DELIVERY_PERIOD) => {}
+                () = bot.mail.notified() => {}
+            }
+        }
     }
 }

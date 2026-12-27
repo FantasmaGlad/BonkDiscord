@@ -19,10 +19,8 @@ pub struct Family {
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Term {
     pub(crate) id: String,
-    #[serde(rename = "en")]
-    pub(crate) name: String,
-    #[serde(default, rename = "fr")]
-    pub(crate) french: Option<String>,
+    #[serde(flatten)]
+    pub(crate) names: HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]

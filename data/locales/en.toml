@@ -2,12 +2,21 @@ catalog_missing = "The catalog is not loaded. Try again in a minute."
 failed = "This command failed. Try again."
 expired = "This control has expired. Run the command again."
 changed = "This command has changed. Reload Discord, then try again."
+blocked = "The bot does not serve this server."
 publisher = "Publisher"
 download_link = "Download"
 all_files = "All files"
 
+[format]
+language = "English"
+locales = "en-GB en-US"
+single = "1"
+point = "."
+byte = "B"
+
 [limit]
 member = "Too many commands. Try again in {seconds} s."
+server = "This server sends too many commands. Try again in {seconds} s."
 
 [channel]
 stable = "stable"
@@ -261,6 +270,7 @@ help = "List the commands of this bot"
 bonk = "Bonk a member"
 invite = "Get the invitation to the Bonk server"
 add = "Add this bot to your server or your account"
+setup = "Choose what the bot announces on this server"
 
 [option]
 command = "The command, such as: bonk list --all"
@@ -288,3 +298,79 @@ number = "Its number"
 repository = "Its repository"
 report = "The JSON file that bonk diagnose writes"
 member = "The member to bonk"
+
+[topic]
+catalog = "Changes of the catalog"
+release = "Releases of Bonk"
+incident = "Outages of the bot"
+
+[pause]
+channel = "the channel no longer exists"
+access = "the bot cannot write there"
+
+[incident]
+open = "**{part} does not work** since {start}. The state is on <{page}>."
+closed = "**{part} works again.** It did not work from {start} to {end}."
+service = "The bot"
+discord = "The link with Discord"
+simulation = "The simulation"
+catalog = "The reading of the catalog"
+github = "The reading of GitHub"
+storage = "The storage"
+
+[setup]
+manage = "Setting up the bot requires the Manage Server permission."
+title = "Bonk on this server"
+language = "Language of the announcements: {language}."
+language_hint = "Language of the announcements"
+none = "No announcement. The bot answers commands and announces nothing."
+list = "Announcements"
+line = "{topic} in {channel}{role}: {filter}"
+role = ", for {role}"
+every = "every system"
+detail = "all"
+paused = "Paused, {reason}. Open it and save it to start again."
+add = "Add an announcement"
+change = "Change an announcement"
+full = "A server holds {limit} announcements at most."
+data = "Data"
+back = "Back"
+expired = "This screen has expired. Run `/setup` again."
+
+[draft]
+channel = "Channel: {channel}"
+channel_none = "Channel: choose one below"
+channel_hint = "Choose the channel"
+role = "Role notified: {role}"
+role_none = "Role notified: none"
+role_hint = "Role to notify, optional"
+systems = "Systems: {filter}"
+systems_button = "Systems"
+systems_title = "Systems of this announcement"
+systems_label = "Names, separated by commas"
+systems_help = "For example: glf os, debian arm64. Empty for every system."
+unknown = "The catalog has no system named {names}. Nothing is changed."
+save = "Save"
+try = "Try"
+remove = "Remove"
+sure = "**Remove this announcement?**"
+saved = "The announcement is saved."
+removed = "The announcement is removed."
+tried = "A sample is sent to {channel}, without notifying anyone."
+sample = "Sample asked by <@{member}>."
+nothing = "Nothing to show yet: the announcements will come here."
+
+[check]
+missing = "The bot lacks this in {channel}: {rights}. Give them to its role, then save."
+view = "View Channel"
+send = "Send Messages"
+attach = "Attach Files"
+role = "The role {role} is written but notifies nobody: allow anyone to mention it, or give the bot the right to mention every role."
+silent = "Discord did not answer. Try again."
+
+[data_screen]
+text = "**What the bot keeps of this server**\nIts identifier, the language of its announcements, and for each announcement the subject, the channel, the role and the systems. Commands are counted without the server. When the bot leaves, all of this is erased after 30 days."
+erase = "Erase everything"
+sure = "**Erase the {n} announcements and the language of this server?** This cannot be undone."
+yes = "Yes, erase"
+done = "Everything is erased. The bot still answers commands."

@@ -3,15 +3,26 @@
 
 use bot_text::Language;
 use serde_json::{Value, json};
+use twilight_model::guild::Permissions;
 
 pub(super) const TEXT: u8 = 3;
 pub(super) const NUMBER: u8 = 4;
 pub(super) const MEMBER: u8 = 6;
 pub(super) const FILE: u8 = 11;
 
+fn translations<'a>(text: impl Fn(Language) -> &'a str) -> Value {
+    let mut known = serde_json::Map::new();
+    for language in Language::translated() {
+        for locale in language.locales() {
+            known.insert(locale.to_owned(), json!(text(language)));
+        }
+    }
+    Value::Object(known)
+}
+
 fn described(mut base: Value, key: &str) -> Value {
-    base["description"] = json!(Language::English.text(key));
-    base["description_localizations"] = json!({"fr": Language::French.text(key)});
+    base["description"] = json!(Language::ENGLISH.text(key));
+    base["description_localizations"] = translations(|language| language.text(key));
     base
 }
 
@@ -33,8 +44,8 @@ pub(super) fn searched(name: &str, text: &str, required: bool) -> Value {
     )
 }
 
-pub(super) fn choice(name: &str, french: &str, id: &str) -> Value {
-    json!({ "name": name, "name_localizations": {"fr": french}, "value": id })
+pub(super) fn choice<'a>(id: &str, text: impl Fn(Language) -> &'a str) -> Value {
+    json!({ "name": text(Language::ENGLISH), "name_localizations": translations(text), "value": id })
 }
 
 pub(super) fn chosen<'a>(
@@ -42,7 +53,7 @@ pub(super) fn chosen<'a>(
     group: &str,
     known: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> Value {
-    let known = known.map(|(id, title)| choice(title, Language::French.data(group, id, title), id));
+    let known = known.map(|(id, title)| choice(id, |language| language.data(group, id, title)));
     with(base, "choices", known.collect())
 }
 
@@ -53,5 +64,13 @@ pub(super) fn slash(name: &str, options: Vec<Value>) -> Value {
 }
 
 pub(super) fn on_message(name: &str) -> Value {
-    json!({ "type": 3, "name": name, "description": "", "version": "1", "contexts": [0] })
+    json!({ "type": 3, "name": name, "description": "", "version": "1",
+        "contexts": [0, 1, 2], "integration_types": [0, 1] })
+}
+
+pub(super) fn for_managers(mut base: Value) -> Value {
+    base["contexts"] = json!([0]);
+    base["integration_types"] = json!([0]);
+    base["default_member_permissions"] = json!(Permissions::MANAGE_GUILD.bits().to_string());
+    base
 }

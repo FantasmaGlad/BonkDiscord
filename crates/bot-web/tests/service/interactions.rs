@@ -66,10 +66,8 @@ async fn refusals_are_private_and_bounded() -> Result<(), Fault> {
     }
     assert_eq!(refused, 3);
     let mut foreign = command(3, "help", &[]);
-    for guild in [json!("999"), json!(null)] {
-        foreign["guild_id"] = guild;
-        assert!(text(&service.interact(&foreign).await?).contains("Bonk server only"));
-    }
+    foreign["guild_id"] = json!("666");
+    assert!(text(&service.interact(&foreign).await?).contains("does not serve"));
     Ok(())
 }
 
