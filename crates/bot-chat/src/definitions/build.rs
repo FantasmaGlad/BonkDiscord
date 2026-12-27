@@ -17,6 +17,14 @@ pub(super) fn with(mut base: Value, key: &str, value: Value) -> Value {
     base
 }
 
+pub(super) fn searched(name: &str, description: &str, required: bool) -> Value {
+    with(
+        option(TEXT, name, description, required),
+        "autocomplete",
+        json!(true),
+    )
+}
+
 pub(super) fn choices<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Value {
     pairs
         .map(|(name, value)| json!({ "name": name, "value": value }))

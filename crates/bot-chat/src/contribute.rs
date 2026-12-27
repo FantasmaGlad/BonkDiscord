@@ -17,6 +17,7 @@ use crate::text;
 const TITLE: usize = 100;
 const BODY: usize = 1500;
 const MAX_TAGS: usize = 5;
+const TOLD_CLOSED: i64 = 0;
 
 type Sent<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -235,7 +236,11 @@ impl Bot {
             (Kind::PullRequest, true) => "Merged on GitHub.",
             _ => "Closed on GitHub.",
         };
-        self.http.create_message(thread).content(end).await?;
+        if post.digest != TOLD_CLOSED {
+            self.http.create_message(thread).content(end).await?;
+            let digest = TOLD_CLOSED;
+            self.store.save_post(id, Post { digest, ..post });
+        }
         self.http
             .update_thread(thread)
             .archived(true)

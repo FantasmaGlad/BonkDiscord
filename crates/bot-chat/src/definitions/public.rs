@@ -5,7 +5,7 @@ use bot_knowledge::{Edition, Setup};
 use bot_simulation::Machines;
 use serde_json::{Value, json};
 
-use super::build::{FILE, MEMBER, NUMBER, TEXT, choices, option, slash, with};
+use super::build::{FILE, MEMBER, NUMBER, TEXT, choices, option, searched, slash, with};
 use super::catalog;
 use crate::settings::Settings;
 
@@ -97,16 +97,12 @@ fn issue(repositories: &[String]) -> Value {
     )
 }
 
-fn searched(name: &str, description: &str) -> Value {
-    with(
-        option(TEXT, name, description, true),
-        "autocomplete",
-        json!(true),
-    )
-}
-
 pub(super) fn commands(machines: &Machines, setup: &Setup, settings: &Settings) -> Vec<Value> {
-    let code = searched("code", "The code, such as E1003, or words of its title");
+    let code = searched(
+        "code",
+        "The code, such as E1003, or words of its title",
+        true,
+    );
     let file = option(
         FILE,
         "file",
