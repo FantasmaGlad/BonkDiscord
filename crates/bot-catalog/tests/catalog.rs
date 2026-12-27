@@ -261,3 +261,15 @@ fn an_image_without_a_desktop_is_for_servers() -> Outcome {
     assert!(known.recommend(&wish, 3).is_empty());
     Ok(())
 }
+
+#[test]
+fn a_file_keeps_the_name_its_address_does_not_give() -> Outcome {
+    let mut shared = image("glf-os", "1", "x86_64", 'a');
+    shared["url"] = json!("https://example.org/files/689/download");
+    shared["file_name"] = json!("GLF-OS.iso");
+    let known = catalog(&[shared])?;
+    let read = sums(&format!("{}  GLF-OS.iso", hash('b')));
+    let verdict = known.verify(&read[0], &[]);
+    assert_eq!(verdict, Verdict::Different(&known.images()[0]));
+    Ok(())
+}

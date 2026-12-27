@@ -31,6 +31,7 @@ pub(crate) async fn check(config: Config) -> Result<(), Fault> {
         return Err("command definitions are missing".into());
     }
     machines(&simulator, &knowledge).await?;
+    examples(&simulator, &knowledge).await?;
     println!(
         "bonk-discord {} with bonk {}: {} commands, {} machines, {} error codes",
         env!("CARGO_PKG_VERSION"),
@@ -55,6 +56,22 @@ async fn machines(simulator: &Simulator, knowledge: &Knowledge) -> Result<(), Fa
             }
             if code != 0 && knowledge.codes.named_in(&last.1.output).is_empty() {
                 return Err(format!("{}: no known error code", last.0).into());
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn examples(simulator: &Simulator, knowledge: &Knowledge) -> Result<(), Fault> {
+    for example in knowledge.examples.all() {
+        if knowledge.reference.find(&example.command).is_none() {
+            return Err(format!("bonk has no command {}", example.command).into());
+        }
+        let script = Script::parse(&example.run)?;
+        let outcome = simulator.run(Some(&example.machine), &script).await?;
+        for (line, step) in &outcome.steps {
+            if step.code != Some(0) {
+                return Err(format!("the example {line} fails\n{}", step.output).into());
             }
         }
     }

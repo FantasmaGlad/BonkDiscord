@@ -5,7 +5,7 @@ use std::fs;
 use std::num::NonZero;
 
 use bot_chat::Knowledge;
-use bot_knowledge::{Bonk, Codes, Install, Reference};
+use bot_knowledge::{Bonk, Codes, Examples, Install, Reference};
 use bot_simulation::{COMMANDS, Capacity, Machines, Sandbox, Simulator};
 
 use crate::Fault;
@@ -26,11 +26,13 @@ pub(crate) async fn knowledge(paths: &Paths) -> Result<Knowledge, Fault> {
         .map(|rule| rule.name)
         .collect();
     let install = fs::read_to_string(paths.data.join("install.toml"))?;
+    let examples = fs::read_to_string(paths.data.join("examples.toml"))?;
     Ok(Knowledge::new(
         bonk.version().await?,
         Codes::read(&bonk).await?,
         Reference::read(&bonk, &commands).await?,
         Install::parse(&install)?,
+        Examples::parse(&examples)?,
     ))
 }
 

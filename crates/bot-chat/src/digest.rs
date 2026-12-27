@@ -97,9 +97,8 @@ pub(crate) fn hashes(changes: &[&Change]) -> Option<String> {
         if change.kind.is_about_a_link() {
             continue;
         }
-        if let (Some(hash), Some(url)) = (&change.sha256, &change.url) {
-            let name = url.rsplit('/').next().unwrap_or_default();
-            let _ = writeln!(list, "{hash}  {}", name.replace("%20", " "));
+        if let (Some(hash), Some(file)) = (&change.sha256, &change.file) {
+            let _ = writeln!(list, "{hash}  {file}");
         }
     }
     (!list.is_empty()).then_some(list)
@@ -121,7 +120,7 @@ mod tests {
     fn change(kind: ChangeKind, title: &str, arch: &str) -> Change {
         let content = serde_json::json!({"kind": kind, "family": "fedora", "name": "Fedora", "title": title,
             "arch": arch, "before": "43", "after": "44", "sha256": "ab",
-            "url": format!("https://example.org/f%20{arch}.iso")});
+            "file": format!("f {arch}.iso"), "url": format!("https://example.org/f%20{arch}.iso")});
         serde_json::from_value(content).unwrap_or_else(|error| panic!("{error}"))
     }
 

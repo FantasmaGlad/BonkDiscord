@@ -1,0 +1,99 @@
+[[examples]]
+command = "list"
+machine = "linux-laptop"
+run = "bonk list"
+
+[[examples]]
+command = "info"
+machine = "linux-laptop"
+run = "bonk info linux.iso"
+
+[[examples]]
+command = "disk list"
+machine = "windows-laptop"
+run = "bonk disk list"
+
+[[examples]]
+command = "disk info"
+machine = "linux-laptop"
+run = "bonk disk info usb-SanDisk_Ultra_4C530001-0:0"
+
+[[examples]]
+command = "disk write"
+machine = "linux-laptop"
+run = "bonk disk write usb-SanDisk_Ultra_4C530001-0:0 linux.iso --dry-run"
+
+[[examples]]
+command = "disk verify"
+machine = "linux-laptop"
+run = "bonk disk verify --simulate linux.iso linux.iso"
+
+[[examples]]
+command = "write"
+machine = "linux-laptop"
+run = "bonk write --simulate key.img linux.iso --yes"
+
+[[examples]]
+command = "verify"
+machine = "linux-laptop"
+run = "bonk verify --simulate linux.iso linux.iso"
+
+[[examples]]
+command = "format"
+machine = "linux-laptop"
+run = "bonk format usb-SanDisk_Ultra_4C530001-0:0 --dry-run"
+
+[[examples]]
+command = "hash"
+machine = "linux-laptop"
+run = "bonk hash linux.iso"
+
+[[examples]]
+command = "vault init"
+machine = "linux-laptop"
+run = "bonk vault init usb-SanDisk_Ultra_4C530001-0:0 --dry-run"
+
+[[examples]]
+command = "debug layout"
+machine = "linux-laptop"
+run = "bonk debug layout linux.iso"
+
+[[examples]]
+command = "debug hexdump"
+machine = "linux-laptop"
+run = "bonk debug hexdump --len 64 linux.iso"
+
+[[examples]]
+command = "explain"
+machine = "linux-laptop"
+run = "bonk explain E1003"
+
+[[examples]]
+command = "config list"
+machine = "linux-laptop"
+run = "bonk config list"
+
+[[examples]]
+command = "config get"
+machine = "linux-laptop"
+run = "bonk config get lang"
+
+[[examples]]
+command = "config set"
+machine = "linux-laptop"
+run = "bonk config set theme dark\nbonk config get theme"
+
+[[examples]]
+command = "config reset"
+machine = "linux-laptop"
+run = "bonk config set theme dark\nbonk config reset theme"
+
+[[examples]]
+command = "cache list"
+machine = "linux-laptop"
+run = "bonk cache list"
+
+[[examples]]
+command = "cache clean"
+machine = "linux-laptop"
+run = "bonk cache clean"

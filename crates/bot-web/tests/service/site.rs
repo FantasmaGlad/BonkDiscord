@@ -1,32 +1,221 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use crate::support::{Fault, SECRET, command, hex, service};
-use axum::body::Body;
+use crate::support::{Fault, SECRET, Service, command, hex, service};
+use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
+use bot_chat::moment;
+use bot_store::Incident;
 use hmac::{Hmac, KeyInit, Mac};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::Sha256;
+use tower::ServiceExt;
+
+fn catalog(sequence: u64, version: &str, digit: char) -> String {
+    let image = json!({"id": "void-x86_64", "family": "void", "name": "Void <b>", "version": version, "arch": "x86_64",
+        "channel": "stable", "homepage": "https://example.org/", "url": "https://example.org/void.iso",
+        "sha256": digit.to_string().repeat(64), "size_bytes": 1_000_000_000});
+    json!({"sequence": sequence, "families": [{"id": "void", "name": "Void"}], "images": [image]})
+        .to_string()
+}
+
+async fn filled(name: &str) -> Result<(Service, u64), Fault> {
+    let service = service(name).await?;
+    let now = moment::now();
+    service.bot.take_catalog(catalog(now - 60, "1", 'a'))?;
+    service.bot.take_catalog(catalog(now, "2", 'b'))?;
+    service.bot.store.note_incident(Incident {
+        component: "github".to_owned(),
+        started: now / 60 - 90,
+        ended: Some(now / 60),
+    });
+    Ok((service, now))
+}
+
+fn links(page: &str) -> Vec<String> {
+    let after = page.split("href=\"/").skip(1);
+    let ends = after.filter_map(|rest| rest.split('"').next());
+    ends.filter(|path| !path.ends_with(".png") && !path.ends_with(".ico"))
+        .map(|path| format!("/{}", path.replace("&amp;", "&")))
+        .collect()
+}
 
 #[tokio::test]
-async fn every_page_answers() -> Result<(), Fault> {
-    let service = service("pages").await?;
-    for path in [
-        "/",
-        "/cli",
-        "/terms",
-        "/privacy",
-        "/style.css",
-        "/robots.txt",
-    ] {
-        let (status, body) = service.get(path).await?;
-        assert_eq!(status, StatusCode::OK, "{path}");
+async fn every_link_of_every_page_answers() -> Result<(), Fault> {
+    let (service, _) = filled("links").await?;
+    let mut waiting = vec!["/map".to_owned(), "/404".to_owned()];
+    let mut seen: Vec<String> = Vec::new();
+    while let Some(path) = waiting.pop() {
+        if seen.contains(&path) {
+            continue;
+        }
+        let (status, body) = service.get(&path).await?;
+        let expected = if path == "/404" {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::OK
+        };
+        assert_eq!(status, expected, "{path}");
         assert!(!body.is_empty(), "{path}");
+        if body.starts_with("<!doctype html>") {
+            waiting.extend(links(&body));
+        }
+        seen.push(path);
     }
-    assert_eq!(service.get("/none").await?.0, StatusCode::NOT_FOUND);
-    let (status, body) = service.get("/ping").await?;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert!(body.contains("disconnected"));
+    for path in [
+        "/errors/E1003",
+        "/errors?page=2",
+        "/machines/windows-laptop",
+        "/cli/list",
+        "/api",
+    ] {
+        assert!(
+            seen.iter().any(|known| known == path),
+            "{path} is linked nowhere"
+        );
+    }
+    for path in [
+        "/errors?page=99",
+        "/cli/none",
+        "/catalog/1",
+        "/machines/none",
+        "/errors/E9999",
+    ] {
+        assert_eq!(service.get(path).await?.0, StatusCode::NOT_FOUND, "{path}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn search_engines_find_every_listed_page_and_no_other() -> Result<(), Fault> {
+    let (service, now) = filled("engines").await?;
+    let (_, robots) = service.get("/robots.txt").await?;
+    assert!(
+        robots.contains("Allow: /\n")
+            && robots.contains("Sitemap: https://example.org/sitemap.xml")
+    );
+    let (_, map) = service.get("/sitemap.xml").await?;
+    assert!(map.contains(&format!("/catalog/{now}</loc><lastmod>")));
+    let addresses = map.split("<loc>https://example.org").skip(1);
+    let paths: Vec<&str> = addresses
+        .filter_map(|rest| rest.split('<').next())
+        .collect();
+    assert!(paths.len() > 50 && !paths.contains(&"/cli/backup"));
+    for path in paths {
+        let (status, page) = service.get(path).await?;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        let canonical = format!("<link rel=\"canonical\" href=\"https://example.org{path}\">");
+        assert!(page.contains(&canonical), "{path}");
+        assert!(page.contains("content=\"index, follow"), "{path}");
+        let data = page
+            .split("application/ld+json\">")
+            .nth(1)
+            .and_then(|rest| rest.split("</script>").next());
+        let data: Value = serde_json::from_str(data.ok_or("no structured data")?)?;
+        assert_eq!(
+            data["@graph"][0]["url"],
+            format!("https://example.org{path}")
+        );
+    }
+    let (_, page) = service.get("/cli/backup").await?;
+    assert!(page.contains("content=\"noindex, follow\""));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_publication_has_its_page_and_its_feed() -> Result<(), Fault> {
+    let (service, now) = filled("publications").await?;
+    let (_, page) = service.get(&format!("/catalog/{now}")).await?;
+    assert!(
+        page.contains("Void &lt;b&gt; 2")
+            && page.contains("from 1 to 2")
+            && page.contains(&"b".repeat(64))
+    );
+    let (_, feed) = service.get("/catalog.atom").await?;
+    assert!(feed.contains(&format!("<updated>{}</updated>", moment::iso(now))));
+    let (_, feed) = service.get("/incidents.atom").await?;
+    assert!(feed.contains("GitHub") && feed.contains("1 h 30 min"));
+    let (_, page) = service.get("/incidents").await?;
+    assert!(page.contains("GitHub") && page.contains("1 h 30 min"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_example_is_played_for_the_page_of_its_command() -> Result<(), Fault> {
+    let service = service("examples").await?;
+    let (_, page) = service.get("/cli/list").await?;
+    assert!(
+        page.contains("$ bonk list")
+            && page.contains("SanDisk Ultra")
+            && page.contains("Exit code 0.")
+    );
+    let (_, page) = service.get("/cli/backup").await?;
+    assert!(page.contains("Not played here"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_api_answers_about_the_catalog() -> Result<(), Fault> {
+    let (service, now) = filled("catalog-api").await?;
+    let read = async |path: &str| -> Result<Value, Fault> {
+        Ok(serde_json::from_str(&service.get(path).await?.1)?)
+    };
+    let images = read("/api/images?system=void&arch=x86_64").await?;
+    assert_eq!(
+        (images["count"].clone(), images["sequence"].clone()),
+        (json!(1), json!(now))
+    );
+    assert_eq!(read("/api/images?arch=riscv64").await?["count"], 0);
+    let official = read(&format!("/api/hash/{}", "B".repeat(64))).await?;
+    assert_eq!(official["result"]["verdict"], "official");
+    let former = read(&format!("/api/hash/{}", "a".repeat(64))).await?;
+    assert_eq!(former["result"]["replaced_in"], now);
+    assert_eq!(
+        read(&format!("/api/hash/{}", "c".repeat(64))).await?["result"]["verdict"],
+        "unknown"
+    );
+    assert_eq!(
+        service.get("/api/hash/abc").await?.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        service.get("/api/images?color=red").await?.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        read("/api/changes").await?["publications"][0]["sequence"],
+        now
+    );
+    assert_eq!(
+        read("/api/incidents").await?["incidents"][0]["part"],
+        "github"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_visitor_of_the_api_waits_and_the_others_do_not() -> Result<(), Fault> {
+    let service = service("visitors").await?;
+    let ask = async |address: &str| -> Result<StatusCode, Fault> {
+        let request = Request::get("/api/incidents").header("cf-connecting-ip", address);
+        let answer = service
+            .router
+            .clone()
+            .oneshot(request.body(Body::empty())?)
+            .await?;
+        if answer.status() == StatusCode::TOO_MANY_REQUESTS {
+            assert!(answer.headers().contains_key("retry-after"));
+        }
+        let status = answer.status();
+        to_bytes(answer.into_body(), 1 << 20).await?;
+        Ok(status)
+    };
+    let mut last = StatusCode::OK;
+    for _ in 0..62 {
+        last = ask("192.0.2.1").await?;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(ask("192.0.2.2").await?, StatusCode::OK);
     Ok(())
 }
 
@@ -40,8 +229,12 @@ async fn the_api_counts_commands_without_their_text() -> Result<(), Fault> {
     let api: Value = serde_json::from_str(&body)?;
     assert_eq!(api["commands_by_name"]["run"], 1);
     assert_eq!(api["commands_last_day"][23], 1);
-    let (_, page) = service.get("/").await?;
-    assert!(page.contains("1 commands in the last 24 hours"));
+    assert!(api["answer_ms"]["median"].is_number());
+    let (_, page) = service.get("/?period=30d").await?;
+    assert!(page.contains("Commands per day, 1 in 30 days"));
+    let (status, body) = service.get("/ping").await?;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body.contains("disconnected"));
     Ok(())
 }
 
@@ -52,8 +245,6 @@ async fn the_reference_comes_from_the_program() -> Result<(), Fault> {
     let reference: Value = serde_json::from_str(&body)?;
     assert_eq!(reference["bonk"], service.bot.knowledge.version.as_str());
     assert_eq!(reference["commands"][0]["command"], "list");
-    let (_, page) = service.get("/cli").await?;
-    assert!(page.contains("id=\"E1003\"") && page.contains("windows-laptop"));
     Ok(())
 }
 

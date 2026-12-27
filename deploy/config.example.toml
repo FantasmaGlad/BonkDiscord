@@ -1,6 +1,6 @@
 listen = "127.0.0.1:8787"
 public_key = "0000000000000000000000000000000000000000000000000000000000000000"
-indexed = false
+indexed = true
 
 [discord]
 application = "0"
