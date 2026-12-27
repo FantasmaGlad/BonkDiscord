@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use bot_chat::answer_mention;
+use bot_knowledge::Catalog;
+use serde_json::{Value, json};
+
+use crate::support::{Fault, command, interaction, is_private, service, text};
+use crate::world::World;
+
+const CATALOG: &str = r#"{"images":[{"id":"debian-13-x86_64","name":"Debian","family":"debian","version":"13",
+    "arch":"x86_64","edition":"netinst","channel":"stable","note":"Needs a network.","released":"2026-01-01",
+    "homepage":"https://www.debian.org","url":"https://example.org/debian.iso","sha256":"ab","size_bytes":700000000,"usb_boot":false},
+    {"id":"windows-11-x86_64","name":"Windows","family":"windows","version":"11 retail","arch":"x86_64","edition":null,
+    "channel":"stable","note":null,"released":"2021-10-05","homepage":"https://www.microsoft.com/windows/",
+    "official_page":"https://www.microsoft.com/software-download/windows11","usb_boot":true}]}"#;
+
+#[tokio::test]
+async fn every_lookup_answers() -> Result<(), Fault> {
+    let service = service("lookups").await?;
+    let options = |name: &'static str, value: &'static str| vec![(name, value)];
+    for (name, options, expected) in [
+        ("help", vec![], "`/run` Run a bonk command"),
+        ("machines", vec![], "`windows-laptop`"),
+        ("explain", options("code", "e3006"), "**E3006"),
+        ("explain", options("code", "E9999"), "No error code"),
+        (
+            "install",
+            options("system", "debian"),
+            "sudo apt install bonk",
+        ),
+        ("install", options("system", "none"), "Every system is on"),
+        ("release", vec![], "not loaded"),
+        ("image", options("name", "debian"), "not loaded"),
+        ("issue", options("repository", "secret"), "not followed"),
+        ("unknown", vec![], "not known"),
+    ] {
+        let answer = service.interact(&command(1, name, &options)).await?;
+        assert!(text(&answer).contains(expected), "{name}: {answer}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_image_of_the_catalog_is_shown() -> Result<(), Fault> {
+    let service = service("image").await?;
+    service.bot.knowledge.set_catalog(Catalog::parse(CATALOG)?);
+    let answer = service
+        .interact(&command(1, "image", &[("name", "debian 13")]))
+        .await?;
+    for expected in [
+        "Debian 13 netinst",
+        "700.0 MB",
+        "Does not boot from a USB",
+        "Needs a network.",
+    ] {
+        assert!(text(&answer).contains(expected), "{expected}: {answer}");
+    }
+    let answer = service
+        .interact(&command(1, "image", &[("name", "windows 11")]))
+        .await?;
+    assert!(text(&answer).contains("page of its publisher"), "{answer}");
+    assert!(answer.to_string().contains("software-download/windows11"));
+    let answer = service
+        .interact(&command(1, "image", &[("name", "plan9")]))
+        .await?;
+    assert!(text(&answer).contains("No image") && is_private(&answer));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_issue_is_read_on_github() -> Result<(), Fault> {
+    let (world, service) = World::open("issue").await?;
+    let ask = |number: u64| {
+        let options = json!([{"name": "number", "type": 4, "value": number}]);
+        interaction(
+            1,
+            2,
+            "0",
+            json!({"id": "1", "type": 1, "name": "issue", "options": options}),
+        )
+    };
+    world.github(
+        "repos/nobody/Bonk/issues/7",
+        json!({"number": 7, "title": "Keep awake", "body": null, "html_url": "https://example.org/7",
+            "user": {"login": "ada", "type": "User"}, "state": "open"}),
+    );
+    let answer = service.interact(&ask(7)).await?;
+    assert!(text(&answer).contains("Issue, open, by ada"), "{answer}");
+    let answer = service.interact(&ask(8)).await?;
+    assert!(text(&answer).contains("no issue or pull request 8"));
+    Ok(())
+}
+
+fn on_message(name: &str, content: &str) -> Value {
+    let message = json!({"id": "5", "channel_id": "50", "type": 0, "content": content,
+        "timestamp": "2026-01-01T00:00:00.000000+00:00", "edited_timestamp": null, "tts": false,
+        "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [], "pinned": false,
+        "author": {"id": "2", "username": "bob", "avatar": null, "discriminator": "0"}});
+    interaction(
+        1,
+        2,
+        "0",
+        json!({"id": "1", "type": 3, "name": name, "target_id": "5", "resolved": {"messages": {"5": message}}}),
+    )
+}
+
+#[tokio::test]
+async fn the_menu_of_a_message_reads_that_message() -> Result<(), Fault> {
+    let service = service("menu").await?;
+    let answer = service
+        .interact(&on_message(
+            "Run with Bonk",
+            "try ```sh\n$ bonk list --all\n```",
+        ))
+        .await?;
+    assert!(text(&answer).contains("Exit code 0."), "{answer}");
+    let answer = service
+        .interact(&on_message(
+            "Explain error codes",
+            "it says [E1003] and E3006",
+        ))
+        .await?;
+    assert!(text(&answer).contains("E1003") && text(&answer).contains("E3006"));
+    assert!(is_private(&answer));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_long_output_comes_as_a_file() -> Result<(), Fault> {
+    let (world, service) = World::open("long").await?;
+    let answer = service
+        .interact(&command(1, "run", &[("command", "write --help")]))
+        .await?;
+    assert_eq!(answer["type"], 5, "{answer}");
+    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+    let expected = "PATCH /webhooks/100/t/messages/@original".to_owned();
+    assert!(world.names().contains(&expected));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_report_outside_discord_is_not_read() -> Result<(), Fault> {
+    let service = service("report").await?;
+    let file = |url: &str, size: u64| {
+        let attachment =
+            json!({"id": "6", "filename": "r.json", "url": url, "proxy_url": url, "size": size});
+        let data = json!({"id": "1", "type": 1, "name": "report", "options": [{"name": "file", "type": 11, "value": "6"}],
+            "resolved": {"attachments": {"6": attachment}}});
+        interaction(1, 2, "0", data)
+    };
+    let answer = service
+        .interact(&file("http://169.254.169.254/latest", 10))
+        .await?;
+    assert!(text(&answer).contains("not on Discord"), "{answer}");
+    let large = service
+        .interact(&file("https://cdn.discordapp.com/x", 9_000_000))
+        .await?;
+    assert!(text(&large).contains("at most") && is_private(&large));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bonk_is_verified() -> Result<(), Fault> {
+    let service = service("bonk").await?;
+    let hit = |target: &str| {
+        let options = json!([{"name": "member", "type": 6, "value": target}]);
+        interaction(
+            1,
+            2,
+            "0",
+            json!({"id": "1", "type": 1, "name": "bonk", "options": options}),
+        )
+    };
+    let answer = service.interact(&hit("9")).await?;
+    assert_eq!(text(&answer), "<@1> bonks <@9>. Verification: passed.");
+    assert!(text(&service.interact(&hit("1")).await?).contains("themself"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
+    let (world, service) = World::open("mention").await?;
+    let message = |content: &str, bot: bool, guild: &str| {
+        serde_json::from_value(
+            json!({"id": "5", "channel_id": "50", "guild_id": guild, "type": 0, "content": content,
+            "timestamp": "2026-01-01T00:00:00.000000+00:00", "edited_timestamp": null, "tts": false,
+            "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [],
+            "pinned": false, "author": {"id": "2", "username": "bob", "avatar": null, "discriminator": "0", "bot": bot}}),
+        )
+    };
+    for (content, expected) in [
+        ("<@100> list --all", "**Linux laptop**"),
+        ("<@!100> windows-laptop list --all", "PhysicalDrive1"),
+        ("<@100>", "A command is expected"),
+    ] {
+        answer_mention(&service.bot, &message(content, false, "200")?).await;
+        let calls = world.take();
+        assert_eq!(calls[0].0, "POST /channels/50/messages");
+        let sent = calls[0].1["content"].as_str().unwrap_or_default();
+        assert!(sent.contains(expected), "{content}: {sent}");
+        assert_eq!(calls[0].1["message_reference"]["message_id"], "5");
+    }
+    for ignored in [
+        message("<@100> list", true, "200")?,
+        message("<@100> list", false, "999")?,
+        message("hello <@100>", false, "200")?,
+    ] {
+        answer_mention(&service.bot, &ignored).await;
+    }
+    assert!(world.names().is_empty());
+    Ok(())
+}

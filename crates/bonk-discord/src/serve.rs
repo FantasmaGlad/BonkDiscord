@@ -70,6 +70,7 @@ async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
         simulator: assembly::simulator(&config.paths)?,
         store: Store::open(&config.paths.state.join("bot.sqlite"), hour_now())?,
         http: Client::new(token.to_owned()),
+        github: bot_github::Client::new(bot_github::API, &config.discord.owner),
         settings: config.discord,
     });
     Ok(Arc::new(Site {

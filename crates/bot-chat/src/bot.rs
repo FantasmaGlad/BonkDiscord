@@ -69,6 +69,7 @@ pub struct Parts {
     pub simulator: Simulator,
     pub store: Store,
     pub http: Client,
+    pub github: bot_github::Client,
 }
 
 pub struct Bot {
@@ -87,7 +88,7 @@ impl Bot {
     #[must_use]
     pub fn new(parts: Parts) -> Self {
         Self {
-            github: bot_github::Client::new(&parts.settings.owner),
+            github: parts.github,
             settings: parts.settings,
             knowledge: parts.knowledge,
             simulator: parts.simulator,
