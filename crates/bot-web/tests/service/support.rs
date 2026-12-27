@@ -21,6 +21,7 @@ use tower::ServiceExt;
 pub type Fault = Box<dyn Error + Send + Sync>;
 
 pub const GUILD: &str = "200";
+pub const INVITE: &str = "https://discord.gg/example";
 pub const SECRET: &[u8] = b"webhook secret";
 
 pub struct Service {
@@ -41,10 +42,10 @@ fn program(variable: &str) -> Result<PathBuf, Fault> {
         .ok_or_else(|| format!("{variable} names no program: see .github/scripts/tools.sh").into())
 }
 
-fn settings() -> Result<Settings, Fault> {
+fn settings(invite: Option<&str>) -> Result<Settings, Fault> {
     Ok(serde_json::from_value(json!({
         "application": "100", "guild": GUILD, "site": "https://example.org", "owner": "nobody",
-        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop",
+        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite,
         "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "mod_log": "4", "bot_log": "5", "catalog": "8"},
         "roles": {"contributor": "6", "releases": "7", "catalog": "9"}
     }))?)
@@ -86,7 +87,7 @@ pub async fn service_with(
     let install = Install::parse(&std::fs::read_to_string(data("install.toml"))?)?;
     let examples = Examples::parse(&std::fs::read_to_string(data("examples.toml"))?)?;
     let bot = Arc::new(Bot::new(Parts {
-        settings: settings()?,
+        settings: settings(name.contains("open").then_some(INVITE))?,
         knowledge: Knowledge::new(
             bonk.version().await?,
             Codes::read(&bonk).await?,
