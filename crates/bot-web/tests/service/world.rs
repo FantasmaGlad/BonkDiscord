@@ -21,6 +21,7 @@ struct Inner {
     calls: Vec<(String, Value)>,
     github: Vec<(String, Value)>,
     refused: Vec<String>,
+    gone: Vec<String>,
 }
 
 impl World {
@@ -54,6 +55,10 @@ impl World {
         self.with(|inner| inner.refused.push(call.to_owned()));
     }
 
+    pub fn lose(&self, call: &str) {
+        self.with(|inner| inner.gone.push(call.to_owned()));
+    }
+
     pub fn take(&self) -> Vec<(String, Value)> {
         self.with(|inner| std::mem::take(&mut inner.calls))
     }
@@ -76,11 +81,16 @@ async fn answer(State(world): State<World>, method: Method, uri: Uri, body: Byte
         };
     }
     let call = format!("{method} {path}");
-    let sent = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let sent = serde_json::from_slice(&body)
+        .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
     let refused = world.with(|inner| {
         inner.calls.push((call.clone(), sent));
         inner.refused.contains(&call)
     });
+    if world.with(|inner| inner.gone.contains(&call)) {
+        let error = json!({"code": 10007, "message": "Unknown Member"});
+        return (StatusCode::NOT_FOUND, axum::Json(error)).into_response();
+    }
     if refused {
         let error = json!({"code": 50013, "message": "Missing Permissions"});
         return (StatusCode::FORBIDDEN, axum::Json(error)).into_response();
@@ -103,6 +113,7 @@ fn discord(method: &Method, path: &str) -> Response {
             message("1700000000000000000", "50"),
             message("1700000000000000001", "50")
         ]),
+        ("GET", path) if path.starts_with("/guilds/200/members/") => member(),
         ("PATCH", "/channels/77") => json!({"id": "77", "type": 11}),
         ("PUT" | "DELETE", _) | ("POST", "/channels/50/messages/bulk-delete") => {
             return StatusCode::NO_CONTENT.into_response();
@@ -110,6 +121,12 @@ fn discord(method: &Method, path: &str) -> Response {
         _ => message("99", "1"),
     };
     axum::Json(body).into_response()
+}
+
+fn member() -> Value {
+    json!({"avatar": null, "communication_disabled_until": null, "deaf": false, "flags": 0, "mute": false,
+        "joined_at": "2026-01-01T00:00:00.000000+00:00", "nick": null, "pending": false, "premium_since": null, "roles": [],
+        "user": {"id": "1", "username": "ada", "avatar": null, "discriminator": "0"}})
 }
 
 fn message(id: &str, channel: &str) -> Value {

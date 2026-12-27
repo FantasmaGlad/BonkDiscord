@@ -91,18 +91,28 @@ impl Simulator {
         machine: Option<&str>,
         script: &Script,
     ) -> Result<Arc<Outcome>, SimulatorError> {
-        let machine = machine
-            .map(|id| {
-                self.machines
-                    .find(id)
-                    .ok_or_else(|| SimulatorError::UnknownMachine(id.to_owned()))
-            })
-            .transpose()?;
+        let machine = self.named(machine)?;
         let key = (machine.map(|m| m.id.clone()), script.clone());
         let cell = self.cache.cell(&key);
         cell.get_or_try_init(|| self.execute(machine, script))
             .await
             .cloned()
+    }
+
+    pub async fn probe(
+        &self,
+        machine: Option<&str>,
+        script: &Script,
+    ) -> Result<Arc<Outcome>, SimulatorError> {
+        self.execute(self.named(machine)?, script).await
+    }
+
+    fn named(&self, machine: Option<&str>) -> Result<Option<&Machine>, SimulatorError> {
+        let find = |id: &str| {
+            let found = self.machines.find(id);
+            found.ok_or_else(|| SimulatorError::UnknownMachine(id.to_owned()))
+        };
+        machine.map(find).transpose()
     }
 
     async fn execute(

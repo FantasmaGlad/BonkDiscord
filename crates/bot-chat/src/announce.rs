@@ -5,6 +5,8 @@ use bot_github::{Release, Topic};
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 
 use crate::bot::Bot;
+use crate::health::Component;
+use crate::moment;
 use crate::text;
 
 const NOTES: usize = 1400;
@@ -18,19 +20,27 @@ pub(crate) fn describe(release: &Release) -> String {
 }
 
 impl Bot {
-    pub async fn refresh_release(&self) {
+    pub async fn refresh_release(&self) -> bool {
         let product = self.settings.product.clone();
         match self.github.latest_release(&product).await {
             Ok(release) => {
                 let first = !self.store.has_announced();
+                self.checks
+                    .note(Component::GitHub, true, moment::now() / 60);
                 self.knowledge.set_release(release.clone());
                 if first {
                     let _ = self.store.announce_once(&key(&product, &release));
                 } else {
                     self.announce(&product, &release).await;
                 }
+                true
             }
-            Err(error) => tracing::warn!(%error, "the latest release is not read"),
+            Err(error) => {
+                self.checks
+                    .note(Component::GitHub, false, moment::now() / 60);
+                tracing::warn!(%error, "the latest release is not read");
+                false
+            }
         }
     }
 

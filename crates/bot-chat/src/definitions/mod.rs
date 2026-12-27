@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 mod build;
+mod catalog;
 mod moderation;
 mod public;
 
@@ -20,7 +21,7 @@ pub struct ChatCommand {
 
 #[must_use]
 pub fn commands(machines: &Machines, install: &Install, repositories: &[String]) -> Vec<Command> {
-    let menus = ["Run with Bonk", "Explain error codes"].map(build::on_message);
+    let menus = ["Run with Bonk", "Explain error codes", "Check hashes"].map(build::on_message);
     public::commands(machines, install, repositories)
         .into_iter()
         .chain(moderation::commands())

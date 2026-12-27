@@ -17,7 +17,9 @@ github_feed = "0"
 contribute = "0"
 mod_log = "0"
 bot_log = "0"
+catalog = "0"
 
 [discord.roles]
 contributor = "0"
 releases = "0"
+catalog = "0"

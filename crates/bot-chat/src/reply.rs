@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use twilight_model::channel::message::component::{ActionRow, Button, ButtonStyle};
+use twilight_model::channel::message::component::{
+    ActionRow, Button, ButtonStyle, SelectMenu, SelectMenuOption, SelectMenuType,
+};
 use twilight_model::channel::message::{AllowedMentions, Component, MessageFlags};
 use twilight_model::http::attachment::Attachment;
 use twilight_model::http::interaction::{
@@ -18,6 +20,7 @@ pub(crate) struct Reply {
     pub(crate) text: String,
     pub(crate) private: bool,
     pub(crate) buttons: Vec<Button>,
+    pub(crate) menu: Option<SelectMenu>,
     pub(crate) file: Option<Attachment>,
 }
 
@@ -67,30 +70,53 @@ impl Reply {
         self
     }
 
+    pub(crate) fn choose(mut self, id: &str, hint: &str, choices: Vec<SelectMenuOption>) -> Self {
+        self.menu = Some(SelectMenu {
+            channel_types: None,
+            custom_id: id.to_owned(),
+            default_values: None,
+            disabled: false,
+            id: None,
+            kind: SelectMenuType::Text,
+            max_values: None,
+            min_values: None,
+            options: Some(choices),
+            placeholder: Some(hint.to_owned()),
+            required: None,
+        });
+        self
+    }
+
     pub(crate) fn content(&self) -> String {
         text::cut(&self.text, LIMIT)
     }
 
     pub(crate) fn components(&self) -> Vec<Component> {
-        let row: Vec<Component> = self
-            .buttons
-            .iter()
-            .take(MAX_BUTTONS)
-            .cloned()
-            .map(Component::Button)
-            .collect();
-        if row.is_empty() {
-            return Vec::new();
-        }
-        vec![Component::ActionRow(ActionRow {
-            components: row,
-            id: None,
-        })]
+        let buttons = self.buttons.iter().take(MAX_BUTTONS).cloned();
+        let menu = self.menu.iter().cloned().map(Component::SelectMenu);
+        [menu.collect(), buttons.map(Component::Button).collect()]
+            .into_iter()
+            .filter(|row: &Vec<Component>| !row.is_empty())
+            .map(|components| {
+                Component::ActionRow(ActionRow {
+                    components,
+                    id: None,
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn into_response(self) -> InteractionResponse {
+        self.into_kind(InteractionResponseType::ChannelMessageWithSource)
+    }
+
+    pub(crate) fn into_update(self) -> InteractionResponse {
+        self.into_kind(InteractionResponseType::UpdateMessage)
+    }
+
+    fn into_kind(self, kind: InteractionResponseType) -> InteractionResponse {
         InteractionResponse {
-            kind: InteractionResponseType::ChannelMessageWithSource,
+            kind,
             data: Some(InteractionResponseData {
                 allowed_mentions: Some(AllowedMentions::default()),
                 components: Some(self.components()),

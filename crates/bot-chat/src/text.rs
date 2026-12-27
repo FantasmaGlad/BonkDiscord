@@ -17,6 +17,11 @@ pub(crate) fn cut(text: &str, limit: usize) -> String {
     format!("{}\n...", kept[..end.unwrap_or(kept.len())].trim_end())
 }
 
+pub(crate) fn cell(text: &str, width: usize) -> String {
+    let kept: String = text.chars().take(width).collect();
+    format!("{kept:<width$}")
+}
+
 pub(crate) fn size(bytes: u64) -> String {
     const UNITS: [(&str, u64); 4] = [
         ("TB", 1_000_000_000_000),

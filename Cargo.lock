@@ -116,6 +116,7 @@ name = "bonk-discord"
 version = "0.1.1"
 dependencies = [
  "axum",
+ "bot-catalog",
  "bot-chat",
  "bot-github",
  "bot-knowledge",
@@ -132,15 +133,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "bot-catalog"
+version = "0.1.1"
+dependencies = [
+ "bot-knowledge",
+ "serde",
+ "serde_json",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "bot-chat"
 version = "0.1.1"
 dependencies = [
+ "bot-catalog",
  "bot-github",
  "bot-knowledge",
  "bot-simulation",
  "bot-store",
  "serde",
  "serde_json",
+ "time",
  "tokio",
  "tracing",
  "twilight-gateway",
@@ -205,6 +219,7 @@ name = "bot-web"
 version = "0.1.1"
 dependencies = [
  "axum",
+ "bot-catalog",
  "bot-chat",
  "bot-github",
  "bot-knowledge",

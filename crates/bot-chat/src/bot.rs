@@ -3,18 +3,22 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
+use bot_catalog::{Catalog, Publication};
 use bot_github::Release;
-use bot_knowledge::{Catalog, Codes, Install, Reference};
+use bot_knowledge::{Codes, Install, Reference};
 use bot_simulation::Simulator;
 use bot_store::Store;
+use tokio::sync::Notify;
 use twilight_http::Client;
 use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
+use crate::health::Checks;
 use crate::limiter::Limiter;
+use crate::publication::History;
 use crate::reply::{LIMIT, Reply};
 use crate::settings::Settings;
 use crate::text;
@@ -25,6 +29,7 @@ pub struct Knowledge {
     pub reference: Reference,
     pub install: Install,
     catalog: RwLock<Arc<Catalog>>,
+    history: RwLock<History>,
     release: RwLock<Option<Arc<Release>>>,
 }
 
@@ -37,6 +42,7 @@ impl Knowledge {
             reference,
             install,
             catalog: RwLock::default(),
+            history: RwLock::default(),
             release: RwLock::default(),
         }
     }
@@ -48,6 +54,16 @@ impl Knowledge {
 
     pub fn set_catalog(&self, catalog: Catalog) {
         *self.catalog.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(catalog);
+    }
+
+    #[must_use]
+    pub fn history(&self) -> History {
+        Arc::clone(&self.history.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn record(&self, publication: Publication) {
+        let mut history = self.history.write().unwrap_or_else(PoisonError::into_inner);
+        Arc::make_mut(&mut history).push(publication);
     }
 
     #[must_use]
@@ -77,6 +93,8 @@ pub struct Bot {
     pub knowledge: Knowledge,
     pub simulator: Simulator,
     pub store: Store,
+    pub checks: Checks,
+    pub catalog_due: Notify,
     pub(crate) http: Client,
     pub(crate) github: bot_github::Client,
     pub(crate) members: Limiter,
@@ -95,6 +113,8 @@ impl Bot {
             simulator: parts.simulator,
             store: parts.store,
             http: parts.http,
+            checks: Checks::default(),
+            catalog_due: Notify::new(),
             members: Limiter::new(5, Duration::from_secs(6)),
             lookups: Limiter::new(15, Duration::from_secs(150)),
             forum: tokio::sync::Mutex::new(()),
@@ -149,11 +169,4 @@ impl Bot {
             tracing::error!(%channel, %error, "a message is not sent");
         }
     }
-}
-
-#[must_use]
-pub fn hour_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs() / 3600)
 }
