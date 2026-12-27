@@ -31,7 +31,7 @@ async fn a_command_runs_on_the_chosen_machine() -> Result<(), Fault> {
     assert!(!is_private(&answer));
     assert_eq!(answer["data"]["allowed_mentions"], json!({"parse": []}));
     assert!(answer.to_string().contains("delete:1"));
-    assert_eq!(service.bot.store.usage().total(), 1);
+    assert_eq!(service.bot.store.usage().all_time(), 1);
     Ok(())
 }
 

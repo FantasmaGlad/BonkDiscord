@@ -1,0 +1,6 @@
+-- SPDX-License-Identifier: MIT
+-- SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+INSERT INTO totals SELECT command, SUM(runs) FROM usage WHERE true GROUP BY command
+    ON CONFLICT DO UPDATE SET runs = MAX(runs, excluded.runs);
+INSERT OR IGNORE INTO marks SELECT 'counting', MIN(hour) * 60 FROM usage HAVING COUNT(*) > 0;

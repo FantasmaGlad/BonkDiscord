@@ -41,7 +41,7 @@ fn everything_comes_back_after_a_restart() -> Checked {
     let store = Store::open(&path, 1000)?;
     let day = store.usage().series(1000, 24, 1);
     assert_eq!((day[23], day[22], day[0]), (2, 1, 0));
-    assert_eq!(store.usage().total(), 3);
+    assert_eq!(store.usage().all_time(), 3);
     assert_eq!(store.post(&topic), Some(post));
     assert!(!store.announce_once("Bonk v1.0.0"));
     store.forget_post(&topic);
@@ -57,7 +57,10 @@ fn old_counts_leave_the_day_then_the_database() -> Checked {
     assert_eq!(store.usage().series(123, 24, 1)[0], 1);
     assert_eq!(store.usage().series(124, 24, 1), [0; 24]);
     store.close();
-    assert_eq!(Store::open(&path, 100 + 24 * 91)?.usage().total(), 0);
+    let store = Store::open(&path, 100 + 24 * 91)?;
+    assert_eq!(store.usage().series(123, 24, 1), [0; 24]);
+    assert_eq!(store.usage().all_time(), 1, "the total never goes down");
+    assert_eq!(store.usage().since(), Some(100));
     Ok(())
 }
 
@@ -155,7 +158,12 @@ fn a_database_of_the_first_release_gains_its_tables_and_stays_readable_by_it() -
     )?;
     drop(connection);
     let store = Store::open(&path, 1000)?;
-    assert_eq!(store.usage().total(), 3);
+    assert_eq!(store.usage().all_time(), 3);
+    assert_eq!(store.usage().since(), Some(1000));
+    store.count("run", 1001);
+    store.close();
+    let store = Store::open(&path, 1001)?;
+    assert_eq!(store.usage().all_time(), 4, "taken over once");
     store.close();
     let version: i64 =
         rusqlite::Connection::open(&path)?
