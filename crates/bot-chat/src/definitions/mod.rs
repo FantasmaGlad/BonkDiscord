@@ -3,7 +3,6 @@
 
 mod build;
 mod catalog;
-mod moderation;
 mod public;
 
 use bot_knowledge::Setup;
@@ -24,7 +23,6 @@ pub fn commands(machines: &Machines, setup: &Setup, repositories: &[String]) -> 
     let menus = ["Run with Bonk", "Explain error codes", "Check hashes"].map(build::on_message);
     public::commands(machines, setup, repositories)
         .into_iter()
-        .chain(moderation::commands())
         .chain(menus)
         .filter_map(|definition| {
             serde_json::from_value(definition)

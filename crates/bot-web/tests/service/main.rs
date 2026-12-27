@@ -6,7 +6,6 @@ mod catalog;
 mod following;
 mod interactions;
 mod load;
-mod moderation;
 mod site;
 mod support;
 mod world;

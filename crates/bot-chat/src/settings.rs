@@ -13,7 +13,6 @@ const NEEDED: u64 = Permissions::VIEW_CHANNEL
     .bits();
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Settings {
     pub application: Id<ApplicationMarker>,
     pub guild: Id<GuildMarker>,
@@ -41,21 +40,17 @@ impl Settings {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Channels {
     pub announcements: Id<ChannelMarker>,
     pub github_feed: Id<ChannelMarker>,
     pub contribute: Id<ChannelMarker>,
-    pub mod_log: Id<ChannelMarker>,
     pub bot_log: Id<ChannelMarker>,
     #[serde(default)]
     pub catalog: Option<Id<ChannelMarker>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Roles {
-    pub contributor: Id<RoleMarker>,
     pub releases: Id<RoleMarker>,
     #[serde(default)]
     pub catalog: Option<Id<RoleMarker>>,

@@ -11,7 +11,6 @@ use serde::Deserialize;
 use crate::Fault;
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct Config {
     pub(crate) listen: SocketAddr,
     pub(crate) public_key: String,
@@ -23,7 +22,7 @@ pub(crate) struct Config {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[serde(default)]
 pub(crate) struct Paths {
     pub(crate) programs: PathBuf,
     pub(crate) data: PathBuf,
@@ -49,7 +48,12 @@ impl Config {
     pub(crate) fn read(path: &Path) -> Result<Self, Fault> {
         let text =
             fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()).into())
+        let wrong = |error: toml::de::Error| format!("{}: {error}", path.display());
+        let document = toml::Deserializer::parse(&text).map_err(wrong)?;
+        let config = serde_ignored::deserialize(document, |key| {
+            tracing::warn!(%key, "a key of the configuration is not known, and is not used");
+        });
+        config.map_err(|error| wrong(error).into())
     }
 }
 
