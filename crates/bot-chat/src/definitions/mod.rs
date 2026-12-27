@@ -6,7 +6,7 @@ mod catalog;
 mod moderation;
 mod public;
 
-use bot_knowledge::Install;
+use bot_knowledge::Setup;
 use bot_simulation::Machines;
 use serde::Serialize;
 use serde_json::Value;
@@ -20,9 +20,9 @@ pub struct ChatCommand {
 }
 
 #[must_use]
-pub fn commands(machines: &Machines, install: &Install, repositories: &[String]) -> Vec<Command> {
+pub fn commands(machines: &Machines, setup: &Setup, repositories: &[String]) -> Vec<Command> {
     let menus = ["Run with Bonk", "Explain error codes", "Check hashes"].map(build::on_message);
-    public::commands(machines, install, repositories)
+    public::commands(machines, setup, repositories)
         .into_iter()
         .chain(moderation::commands())
         .chain(menus)
@@ -35,9 +35,9 @@ pub fn commands(machines: &Machines, install: &Install, repositories: &[String])
 }
 
 #[must_use]
-pub fn listing(machines: &Machines, install: &Install) -> Vec<ChatCommand> {
+pub fn listing(machines: &Machines, setup: &Setup) -> Vec<ChatCommand> {
     let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
-    public::commands(machines, install, &[])
+    public::commands(machines, setup, &[])
         .into_iter()
         .map(|command| ChatCommand {
             name: text(&command, "name"),

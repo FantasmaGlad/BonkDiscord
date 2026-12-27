@@ -10,7 +10,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use bot_chat::{Bot, Knowledge, Parts, Settings, hour_now};
-use bot_knowledge::{Bonk, Codes, Examples, Install, Reference};
+use bot_knowledge::{Bonk, Codes, Examples, Reference, Setup};
 use bot_simulation::{Capacity, Machines, Sandbox, Simulator};
 use bot_store::Store;
 use bot_web::{Hashes, PublicKey, Site, router, visitors};
@@ -84,7 +84,8 @@ pub async fn service_with(
         waiting: 1000,
         cached: 1024,
     };
-    let install = Install::parse(&std::fs::read_to_string(data("install.toml"))?)?;
+    let read = |name: &str| std::fs::read_to_string(data(name));
+    let setup = Setup::parse(&read("packages.toml")?, &read("downloads.toml")?)?;
     let examples = Examples::parse(&std::fs::read_to_string(data("examples.toml"))?)?;
     let bot = Arc::new(Bot::new(Parts {
         settings: settings(name.contains("open").then_some(INVITE))?,
@@ -92,7 +93,7 @@ pub async fn service_with(
             bonk.version().await?,
             Codes::read(&bonk).await?,
             Reference::read(&bonk, &["list", "backup"]).await?,
-            install,
+            setup,
             examples,
         ),
         simulator: Simulator::new(machines, sandbox, capacity),

@@ -85,20 +85,6 @@ pub(super) fn release(bot: &Bot) -> Reply {
     }
 }
 
-pub(super) fn install(bot: &Bot, system: Option<&str>) -> Reply {
-    let install = &bot.knowledge.install;
-    match install.find(system.unwrap_or_default()) {
-        Some(guide) => Reply::public(format!(
-            "**Bonk on {}**\n{}\n{}",
-            guide.title,
-            text::code_block(&guide.shell, &guide.command),
-            guide.note
-        ))
-        .link("Install page", &install.page),
-        None => Reply::private(format!("Every system is on {}.", install.page)),
-    }
-}
-
 pub(super) async fn issue(bot: &Bot, author: u64, options: &Options<'_>) -> Reply {
     let repository = options.text("repository").unwrap_or(&bot.settings.product);
     if !bot
@@ -153,7 +139,7 @@ fn describe_topic(topic: &Topic) -> String {
 
 pub(super) fn help(bot: &Bot) -> Reply {
     let mut shown = String::from("**Bonk on Discord**\n");
-    for command in crate::listing(bot.simulator.machines(), &bot.knowledge.install) {
+    for command in crate::listing(bot.simulator.machines(), &bot.knowledge.setup) {
         let _ = writeln!(shown, "`/{}` {}.", command.name, command.summary);
     }
     let _ = write!(

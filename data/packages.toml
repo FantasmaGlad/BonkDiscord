@@ -1,0 +1,107 @@
+page = "https://packages.bonk-os.app"
+
+[[packages]]
+id = "apt"
+title = "APT: Debian, Ubuntu, Mint, Crostini"
+shell = "bash"
+anchor = "apt"
+setup = '''
+sudo install -d /etc/apt/keyrings
+curl -fsSL https://packages.bonk-os.app/bonk.gpg | sudo tee /etc/apt/keyrings/bonk.gpg > /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/bonk.gpg] https://packages.bonk-os.app/debian stable main" | sudo tee /etc/apt/sources.list.d/bonk.list
+sudo apt update'''
+app = "sudo apt install bonk"
+cli = "sudo apt install bonk-cli"
+
+[[packages]]
+id = "dnf"
+title = "DNF: Fedora, RHEL, Rocky, Alma"
+shell = "bash"
+anchor = "dnf"
+setup = "sudo curl -fsSL https://packages.bonk-os.app/rpm/bonk.repo -o /etc/yum.repos.d/bonk.repo"
+app = "sudo dnf install bonk"
+cli = "sudo dnf install --allowerasing bonk-cli"
+
+[[packages]]
+id = "zypper"
+title = "Zypper: openSUSE, SLES"
+shell = "bash"
+anchor = "zypper"
+setup = '''
+sudo rpm --import https://packages.bonk-os.app/bonk.asc
+sudo zypper addrepo https://packages.bonk-os.app/rpm/bonk.repo
+sudo zypper refresh'''
+app = "sudo zypper install bonk"
+cli = "sudo zypper install bonk-cli"
+
+[[packages]]
+id = "pacman"
+title = "pacman: Arch, Manjaro"
+shell = "bash"
+anchor = "pacman"
+setup = '''
+curl -fsSL https://packages.bonk-os.app/bonk.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key 8DE680FFBE475B663E8B019A757866E34D67014B
+printf '\n[bonk]\nSigLevel = Required\nServer = https://packages.bonk-os.app/arch/$arch\n' | sudo tee -a /etc/pacman.conf'''
+app = "sudo pacman -Syu bonk"
+cli = "sudo pacman -Syu bonk-cli"
+
+[[packages]]
+id = "portage"
+title = "Portage: Gentoo"
+shell = "bash"
+anchor = "portage"
+setup = '''
+sudo eselect repository add bonk git https://github.com/FantasmaGlad/bonk-overlay.git
+sudo emaint sync --repo bonk'''
+app = "sudo emerge --autounmask sys-apps/bonk-bin"
+cli = "sudo emerge --autounmask sys-apps/bonk-cli-bin"
+
+[[packages]]
+id = "pkg"
+title = "pkg: FreeBSD 14 or later, as root"
+shell = "sh"
+anchor = "freebsd"
+setup = '''
+mkdir -p /usr/local/etc/pkg/keys /usr/local/etc/pkg/repos
+fetch -o /usr/local/etc/pkg/keys/bonk.pub https://packages.bonk-os.app/bonk-pkg.pub
+printf 'bonk: { url: "%s", signature_type: "pubkey", pubkey: "/usr/local/etc/pkg/keys/bonk.pub", enabled: yes }\n' "https://packages.bonk-os.app/freebsd/$(uname -p)" > /usr/local/etc/pkg/repos/bonk.conf'''
+app = "pkg install bonk"
+cli = "pkg install bonk-cli"
+
+[[packages]]
+id = "brew"
+title = "Homebrew: macOS 12 or later, Linux"
+shell = "bash"
+anchor = "homebrew"
+app = "brew install fantasmaglad/bonk/bonk"
+cli = "brew install fantasmaglad/bonk/bonk-cli"
+
+[[packages]]
+id = "scoop"
+title = "Scoop: Windows 10 or later"
+shell = "powershell"
+anchor = "scoop"
+app = "scoop install https://packages.bonk-os.app/scoop/bonk.json"
+cli = "scoop install https://packages.bonk-os.app/scoop/bonk-cli.json"
+
+[[packages]]
+id = "script"
+title = "Script: Linux, macOS"
+shell = "sh"
+anchor = "scripts"
+cli = "curl -fsSL https://packages.bonk-os.app/install.sh | sh"
+
+[[packages]]
+id = "powershell"
+title = "Script: Windows, PowerShell"
+shell = "powershell"
+anchor = "scripts"
+cli = "irm https://packages.bonk-os.app/install.ps1 | iex"
+
+[[packages]]
+id = "termux"
+title = "Termux: Android, without root"
+shell = "sh"
+anchor = "termux"
+cli = "curl -fsSL https://packages.bonk-os.app/install.sh | sh"

@@ -14,6 +14,7 @@ mod options;
 mod recommend;
 mod report;
 pub(crate) mod run;
+mod setup;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -159,7 +160,8 @@ async fn dispatch(bot: &Arc<Bot>, interaction: &Interaction, data: &CommandData)
         "follow" => ("follow", follow::slash(bot, author, &options)),
         "unfollow" => ("follow", follow::stop(bot, author, options.text("system"))),
         "release" => ("release", lookup::release(bot)),
-        "install" => ("install", lookup::install(bot, options.text("system"))),
+        "download" => ("download", setup::download(bot, &options)),
+        "packages" => ("packages", setup::packages(bot, &options)),
         "issue" => ("issue", lookup::issue(bot, author, &options).await),
         "report" => ("report", report::read(bot, author, data).await),
         "server" => ("server", lookup::server(bot)),
