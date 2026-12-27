@@ -44,7 +44,7 @@ The address `/interactions` of the published site is set as the interactions end
 
 | Unit | Role |
 | :--- | :--- |
-| `bonk-discord.service` | the bot |
+| `bonk-discord.service` | the bot, which first rehearses a simulation on each machine, inside its own restrictions |
 | `bonk-discord-update.timer` | every 15 minutes, installs a newer signed release |
 | `bonk-discord-watch.timer` | every minute, reports a bot that does not answer |
 

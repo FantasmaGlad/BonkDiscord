@@ -43,6 +43,7 @@ assets = [
     ["../../deploy/update.sh", "usr/lib/bonk-discord/update", "755"],
     ["../../deploy/watch.sh", "usr/lib/bonk-discord/watch", "755"],
     ["../../deploy/alert.sh", "usr/lib/bonk-discord/", "644"],
+    ["../../deploy/sysusers/bonk-discord.conf", "usr/lib/sysusers.d/", "644"],
     ["../../data/install.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/machines/linux/*", "usr/share/bonk-discord/machines/linux/", "644"],
     ["../../data/machines/windows/*", "usr/share/bonk-discord/machines/windows/", "644"],
