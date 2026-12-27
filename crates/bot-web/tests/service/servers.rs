@@ -343,3 +343,23 @@ async fn a_thousand_servers_hear_once_each_across_a_cut() -> Result<(), Fault> {
     println!("{} announcements in {:?}", heard.len(), started.elapsed());
     Ok(())
 }
+
+#[tokio::test]
+async fn a_new_announcement_does_not_tell_the_past() -> Result<(), Fault> {
+    let (world, service) = World::open("past").await?;
+    let bot = &service.bot;
+    let (first, second) = two_publications();
+    bot.take_catalog(first)?;
+    bot.take_catalog(second)?;
+    bot.store.set_server_language(300, "en");
+    bot.store.save_subscription(Subscription {
+        server: 300,
+        channel: 60,
+        topic: "catalog".to_owned(),
+        since: moment::now() + 10,
+        ..Subscription::default()
+    });
+    announce(bot, 0).await;
+    assert_eq!(world.names(), ["POST /channels/8/messages"]);
+    Ok(())
+}

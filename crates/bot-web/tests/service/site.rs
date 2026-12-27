@@ -258,6 +258,7 @@ async fn the_api_counts_commands_without_their_text() -> Result<(), Fault> {
     assert_eq!(api["commands_by_name"]["run"], 1);
     assert_eq!(api["commands_last_day"][23], 1);
     assert_eq!(api["commands_all_time"], 1);
+    assert_eq!(api["servers"], 0);
     assert!(api["answer_ms"]["median"].is_number());
     let (_, badge) = service.get("/badge/commands.svg").await?;
     assert!(badge.contains("aria-label=\"Commands: 1\""));

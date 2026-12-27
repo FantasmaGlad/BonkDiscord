@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://discord.com/oauth2/authorize?client_id=1586737515727949866"><b>Add the bot</b></a>,
   <a href="https://discord.bonk-os.app/join"><b>Join the server</b></a>,
   <a href="https://discord.bonk-os.app">discord.bonk-os.app</a>,
   <a href="https://discord.bonk-os.app/discord">Bot commands</a>,
@@ -25,6 +26,10 @@
   <a href="https://discord.bonk-os.app"><img src="https://discord.bonk-os.app/badge.svg" alt="Bot: active"></a>
   <a href="https://discord.bonk-os.app/usage"><img src="https://discord.bonk-os.app/badge/commands.svg" alt="Commands, all time"></a>
 </p>
+
+## Use
+
+The bot is added to a server or to an account, and answers in French or English after the language of each member. On a server, `/setup` chooses what it announces: changes of the signed catalog for the systems picked, releases of Bonk, outages of the bot.
 
 ## Download
 
