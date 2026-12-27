@@ -1,0 +1,2 @@
+bonk-discord: statically-linked-binary [usr/lib/bonk-discord/bonk]
+bonk-discord: statically-linked-binary [usr/lib/bonk-discord/bot-runner]

@@ -34,17 +34,18 @@ name = "bonk-discord"
 maintainer = "FantasmaGlad <support@bonk-os.app>"
 copyright = "2026 FantasmaGlad"
 license-file = ["../../LICENSE", "0"]
+changelog = "../../target/changelog"
 extended-description = "Runs the commands of Bonk on simulated machines, explains its error codes and follows its repositories, on a Discord server."
 section = "net"
 priority = "optional"
-depends = "bubblewrap, ca-certificates, curl, gpgv, jq, systemd (>= 254), util-linux"
+depends = "$auto, bubblewrap, ca-certificates, curl, gpgv, jq, systemd (>= 254), util-linux"
 assets = [
     ["target/release/bonk-discord", "usr/lib/bonk-discord/", "755"],
     ["../../target/tools/bot-runner", "usr/lib/bonk-discord/", "755"],
     ["../../target/tools/bonk", "usr/lib/bonk-discord/", "755"],
     ["../../deploy/update.sh", "usr/lib/bonk-discord/update", "755"],
     ["../../deploy/watch.sh", "usr/lib/bonk-discord/watch", "755"],
-    ["../../deploy/alert.sh", "usr/lib/bonk-discord/", "644"],
+    ["../../deploy/common.sh", "usr/lib/bonk-discord/", "644"],
     ["../../deploy/sysusers/bonk-discord.conf", "usr/lib/sysusers.d/", "644"],
     ["../../data/downloads.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/packages.toml", "usr/share/bonk-discord/", "644"],
@@ -55,6 +56,7 @@ assets = [
     ["../../data/machines/freebsd/*", "usr/share/bonk-discord/machines/freebsd/", "644"],
     ["../../data/samples/*", "usr/share/bonk-discord/samples/", "644"],
     ["../../target/release-key.gpg", "usr/share/bonk-discord/", "644"],
+    ["../../deploy/debian/lintian-overrides", "usr/share/lintian/overrides/bonk-discord", "644"],
     ["../../deploy/config.example.toml", "usr/share/doc/bonk-discord/", "644"],
     ["../../target/THIRD-PARTY-NOTICES.txt", "usr/share/doc/bonk-discord/", "644"],
 ]

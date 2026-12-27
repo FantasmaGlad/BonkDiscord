@@ -26,7 +26,11 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +39,7 @@ jobs:
       - name: Install the repository's Rust toolchain
         run: rustup toolchain install
       - name: System packages
-        run: .github/scripts/system.sh
+        run: .github/scripts/system.sh lintian
       - name: Install cargo-deb
         run: cargo install --locked --version 3.8.0 cargo-deb
       - name: Build
@@ -44,6 +48,11 @@ jobs:
         run: .github/scripts/package-test.sh dist/*.deb
       - name: Install it and rehearse inside its service
         run: .github/scripts/service-test.sh dist/*.deb
+      - name: Provenance attestation
+        if: github.ref_type == 'tag'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.deb
       - name: Keep the package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

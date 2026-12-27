@@ -9,8 +9,9 @@ mod usage;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 pub use database::StoreError;
@@ -20,6 +21,9 @@ pub use usage::Usage;
 
 use database::Database;
 use tables::{CatalogWrite, TopicWrite, Write};
+
+const QUEUE: usize = 1 << 16;
+const TIDY_MINUTES: u64 = 24 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TopicId {
@@ -47,13 +51,15 @@ pub(crate) struct State {
     pub(crate) publications: Vec<Recorded>,
     pub(crate) follows: Vec<Follow>,
     pub(crate) health: Health,
+    pub(crate) tidied: Option<u64>,
 }
 
 pub struct Store {
     state: Mutex<State>,
-    writes: Mutex<Option<Sender<Write>>>,
+    writes: Mutex<Option<SyncSender<Write>>>,
     writer: Mutex<Option<JoinHandle<()>>>,
     snapshot: Mutex<Option<String>>,
+    failing: Arc<AtomicBool>,
 }
 
 impl Store {
@@ -61,15 +67,18 @@ impl Store {
         let database = Database::open(path)?;
         let state = database.load(hour)?;
         let snapshot = database.snapshot()?;
-        let (writes, queue) = mpsc::channel();
+        let failing = Arc::new(AtomicBool::new(false));
+        let watched = Arc::clone(&failing);
+        let (writes, queue) = mpsc::sync_channel(QUEUE);
         let writer = std::thread::Builder::new()
             .name("store".to_owned())
-            .spawn(move || database.follow(&queue))?;
+            .spawn(move || database.follow(&queue, &watched))?;
         Ok(Self {
             state: Mutex::new(state),
             writes: Mutex::new(Some(writes)),
             writer: Mutex::new(Some(writer)),
             snapshot: Mutex::new(snapshot),
+            failing,
         })
     }
 
@@ -79,11 +88,49 @@ impl Store {
 
     fn write(&self, write: Write) {
         let writes = self.writes.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(writes) = writes.as_ref()
-            && writes.send(write).is_err()
-        {
-            tracing::error!("the store writer has stopped");
+        let sent = writes.as_ref().map(|writes| writes.try_send(write));
+        match sent {
+            Some(Ok(())) => {}
+            Some(Err(error)) => {
+                self.failing.store(true, Ordering::Relaxed);
+                tracing::error!(%error, "a write is lost");
+            }
+            None => tracing::error!("a write comes after the store is closed"),
         }
+    }
+
+    #[must_use]
+    pub fn is_writing(&self) -> bool {
+        let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        writer.as_ref().is_some_and(|writer| !writer.is_finished())
+    }
+
+    #[must_use]
+    pub fn is_failing(&self) -> bool {
+        self.failing.load(Ordering::Relaxed)
+    }
+
+    #[must_use]
+    pub fn is_untidy(&self, minute: u64) -> bool {
+        let tidied = self.state().tidied;
+        tidied.is_none_or(|tidied| minute >= tidied + TIDY_MINUTES)
+    }
+
+    pub fn tidy(&self, minute: u64) {
+        let hour = minute / 60;
+        let mut state = self.state();
+        state.tidied = Some(minute);
+        let oldest = hour.saturating_sub(tables::KEPT_PUBLICATIONS);
+        state.publications.retain(|known| known.hour >= oldest);
+        let oldest = hour.saturating_sub(tables::KEPT_INCIDENTS) * 60;
+        let recent = |known: &Incident| known.ended.is_none_or(|ended| ended >= oldest);
+        state.health.incidents.retain(recent);
+        drop(state);
+        self.write(Write::Prune(hour));
+        self.write(Write::Mark {
+            name: tables::TIDIED,
+            minute,
+        });
     }
 
     pub fn count(&self, command: &'static str, hour: u64) {
@@ -154,8 +201,9 @@ impl Store {
     }
 
     pub fn beat(&self, minute: u64, up: bool) {
-        self.state().health.beat(minute, up);
-        self.write(Write::Beat { minute, up });
+        if self.state().health.beat(minute, up) {
+            self.write(Write::Beat { minute, up });
+        }
     }
 
     pub fn answered(&self, hour: u64, millis: u64) {

@@ -7,18 +7,18 @@ on:
   schedule:
     - cron: "29 4 * * 2"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: code-security-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   codeql:
     name: CodeQL (${{ matrix.name }})
-    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

@@ -13,13 +13,15 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
+use tokio::task::JoinSet;
 use twilight_http::Client;
 
 use crate::Fault;
 use crate::assembly;
 use crate::config::{Config, credential};
+use crate::pulse::{Pulse, keep_alive};
 use crate::supervisor::notify;
-use crate::upkeep;
+use crate::upkeep::{self, register};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FAREWELL: Duration = Duration::from_secs(5);
@@ -38,26 +40,40 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     let server = axum::serve(listener, router(site)).with_graceful_shutdown(async move {
         let _ = stopping.changed().await;
     });
+    let mut tasks = JoinSet::new();
+    let pulse = Pulse::new(Instant::now());
+    let greeting = Arc::clone(&bot);
+    let greet = tokio::spawn(async move {
+        register(Arc::clone(&greeting)).await;
+        let running = &greeting.knowledge.version;
+        let line = format!("Version {VERSION} is running, with bonk {running}.");
+        greeting.log(&line).await;
+    });
     let server = tokio::spawn(server.into_future());
-    bot.register_commands().await?;
     let gateway = tokio::spawn(listen(Arc::clone(&bot), token, stopped));
-    let upkeep = upkeep::start(&bot, bonk);
+    upkeep::start(&mut tasks, &bot, bonk, &pulse);
+    let store = Arc::clone(&bot);
+    tasks.spawn(keep_alive(pulse, move || store.store.is_writing()));
     notify("READY=1");
-    let running = &bot.knowledge.version;
-    bot.log(&format!(
-        "Version {VERSION} is running, with bonk {running}."
-    ))
-    .await;
-    wait_for_the_end().await?;
+    let (mut server, mut gateway) = (server, gateway);
+    let end = tokio::select! {
+        end = wait_for_the_end() => end.map_err(Fault::from),
+        _ = &mut server => Err("the web server stopped".into()),
+        _ = &mut gateway => Err("the gateway stopped".into()),
+        name = tasks.join_next() => Err(format!("a loop stopped: {name:?}").into()),
+    };
     notify("STOPPING=1");
     let _ = stop.send(true);
-    for task in upkeep {
-        task.abort();
+    greet.abort();
+    tasks.abort_all();
+    if !gateway.is_finished() {
+        let _ = tokio::time::timeout(FAREWELL, gateway).await;
     }
-    let _ = tokio::time::timeout(FAREWELL, gateway).await;
-    let _ = tokio::time::timeout(FAREWELL, server).await;
+    if !server.is_finished() {
+        let _ = tokio::time::timeout(FAREWELL, server).await;
+    }
     bot.store.close();
-    Ok(())
+    end
 }
 
 fn sha256(path: &Path) -> std::io::Result<String> {

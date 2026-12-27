@@ -171,3 +171,73 @@ fn a_database_of_the_first_release_gains_its_tables_and_stays_readable_by_it() -
     assert_eq!(version, 1);
     Ok(())
 }
+
+#[test]
+fn a_busy_disk_loses_nothing() -> Checked {
+    let path = fresh("busy")?;
+    let store = Store::open(&path, 1000)?;
+    store.follow(&Follow {
+        member: 7,
+        system: "debian".to_owned(),
+        arch: None,
+    });
+    std::thread::sleep(std::time::Duration::from_millis(900));
+    let other = rusqlite::Connection::open(&path)?;
+    other.execute_batch("BEGIN IMMEDIATE")?;
+    store.unfollow(7, None);
+    store.count("run", 1000);
+    std::thread::sleep(std::time::Duration::from_secs(7));
+    assert!(store.is_failing() && store.is_writing());
+    other.execute_batch("ROLLBACK")?;
+    drop(other);
+    store.close();
+    assert!(!store.is_writing());
+    let store = Store::open(&path, 1000)?;
+    assert!(store.follows().is_empty());
+    assert_eq!(store.usage().all_time(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_refused_write_takes_no_other_with_it() -> Checked {
+    let path = fresh("refused")?;
+    let store = Store::open(&path, 1000)?;
+    let topic = TopicId {
+        repository: "Bonk".to_owned(),
+        number: u64::MAX,
+    };
+    for _ in 0..25 {
+        store.count("run", 1000);
+    }
+    store.forget_post(&topic);
+    for _ in 0..25 {
+        store.count("run", 1000);
+    }
+    store.close();
+    assert_eq!(Store::open(&path, 1000)?.usage().all_time(), 50);
+    Ok(())
+}
+
+#[test]
+fn a_minute_counts_once_and_old_records_leave() -> Checked {
+    let path = fresh("tidy")?;
+    let store = Store::open(&path, 1000)?;
+    for _ in 0..10 {
+        store.beat(60_000, true);
+    }
+    assert_eq!(store.health().availability(60_009), Some(1_000));
+    store.note_incident(Incident {
+        component: "catalog".to_owned(),
+        started: 60_000,
+        ended: Some(60_001),
+    });
+    assert!(store.is_untidy(60_000));
+    store.tidy(60_000);
+    assert!(!store.is_untidy(60_001) && store.is_untidy(60_000 + 1440));
+    store.tidy(60_000 + 60 * 24 * 401);
+    assert!(store.health().incidents().is_empty());
+    store.close();
+    let store = Store::open(&path, 1000)?;
+    assert!(store.health().incidents().is_empty() && !store.is_untidy(60_002));
+    Ok(())
+}

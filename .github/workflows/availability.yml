@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+name: availability
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: availability
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: public address
+    if: github.repository_owner == 'FantasmaGlad'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Ask the bot for its state
+        env:
+          ADDRESS: https://discord.bonk-os.app/ping
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 20 "$ADDRESS"; then exit 0; fi
+            sleep 60
+          done
+          exit 1
