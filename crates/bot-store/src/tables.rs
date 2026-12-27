@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use rusqlite::{Connection, Transaction, params};
 
 use crate::follow::Follow;
 use crate::health::{Health, Incident, WINDOW_MINUTES};
+use crate::server::{self, ServerWrite};
 use crate::usage::{KEPT_HOURS, Usage};
 use crate::{Post, Recorded, State, TopicId};
 
@@ -29,6 +31,8 @@ pub(crate) enum Write {
     Topic(TopicWrite),
     Catalog(CatalogWrite),
     Follow(FollowWrite),
+    Server(ServerWrite),
+    Backup(PathBuf),
 }
 
 pub(crate) enum TopicWrite {
@@ -69,6 +73,7 @@ pub(crate) fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> 
     for forget in FORGET {
         connection.execute(forget, [])?;
     }
+    server::prune(connection, hour)?;
     Ok(())
 }
 
@@ -105,6 +110,7 @@ pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State
         speech: pairs(connection, "SELECT member, language FROM speech")?,
         health: health(connection, hour)?,
         tidied: mark(connection, TIDIED)?,
+        servers: server::load(connection)?,
     })
 }
 
@@ -203,9 +209,13 @@ pub(crate) fn snapshot(connection: &Connection) -> rusqlite::Result<Option<Strin
         .transpose()
 }
 
-type Applied = rusqlite::Result<()>;
+pub(crate) type Applied = rusqlite::Result<()>;
 
-fn run(transaction: &Transaction<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Applied {
+pub(crate) fn run(
+    transaction: &Transaction<'_>,
+    sql: &str,
+    values: &[&dyn rusqlite::ToSql],
+) -> Applied {
     transaction.prepare_cached(sql)?.execute(values).map(|_| ())
 }
 
@@ -232,6 +242,8 @@ pub(crate) fn apply(to: &Transaction<'_>, write: &Write) -> Applied {
         Write::Topic(write) => topic(to, write),
         Write::Catalog(write) => catalog(to, write),
         Write::Follow(write) => follow(to, write),
+        Write::Server(write) => server::apply(to, write),
+        Write::Backup(_) => Ok(()),
     }
 }
 

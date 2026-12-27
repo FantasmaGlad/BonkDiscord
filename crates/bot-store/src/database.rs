@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::fmt;
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +17,7 @@ use crate::tables::{self, Write};
 const FIRST_WAIT: Duration = Duration::from_millis(250);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const BATCH: Duration = Duration::from_millis(500);
+const KEPT_COPIES: usize = 7;
 const SCHEMA_VERSION: i64 = 1;
 
 #[derive(Debug)]
@@ -82,6 +84,11 @@ impl Database {
         while let Ok(first) = queue.recv() {
             let batch = gather(first, queue);
             self.keep(&batch, failing);
+            for write in &batch {
+                if let Write::Backup(path) = write {
+                    self.back_up(path);
+                }
+            }
         }
     }
 
@@ -108,6 +115,23 @@ impl Database {
         }
     }
 
+    fn back_up(&self, path: &Path) {
+        let part = path.with_extension("part");
+        let copy = || -> Result<(), StoreError> {
+            if part.exists() {
+                fs::remove_file(&part)?;
+            }
+            self.0.execute("VACUUM INTO ?1", [part.to_string_lossy()])?;
+            fs::rename(&part, path)?;
+            forget_old_copies(path)?;
+            Ok(())
+        };
+        match copy() {
+            Ok(()) => tracing::info!(path = %path.display(), "the database is copied"),
+            Err(error) => tracing::error!(%error, "the database is not copied"),
+        }
+    }
+
     fn save(&mut self, batch: &[Write]) -> rusqlite::Result<()> {
         let transaction = self.0.transaction()?;
         for write in batch {
@@ -115,6 +139,22 @@ impl Database {
         }
         transaction.commit()
     }
+}
+
+fn forget_old_copies(path: &Path) -> io::Result<()> {
+    let Some(folder) = path.parent() else {
+        return Ok(());
+    };
+    let mut copies = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|kind| kind == "sqlite") {
+            copies.push(path);
+        }
+    }
+    copies.sort();
+    let extra = copies.len().saturating_sub(KEPT_COPIES);
+    copies.iter().take(extra).try_for_each(fs::remove_file)
 }
 
 fn is_passing(error: &rusqlite::Error) -> bool {
