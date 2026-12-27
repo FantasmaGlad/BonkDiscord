@@ -20,6 +20,14 @@ pub struct Capacity {
     pub cached: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    Time,
+    Output,
+    Resource,
+    Exit(i32),
+}
+
 #[derive(Debug, Clone)]
 pub struct Outcome {
     pub steps: Vec<(String, Step)>,
@@ -42,17 +50,17 @@ impl Outcome {
     }
 
     #[must_use]
-    pub fn end(&self) -> String {
+    pub fn ending(&self) -> Ending {
         match self.steps.last() {
-            _ if self.timed_out => "Stopped at the time limit.".to_owned(),
-            Some((_, step)) if step.truncated => "Stopped at the output limit.".to_owned(),
+            _ if self.timed_out => Ending::Time,
+            Some((_, step)) if step.truncated => Ending::Output,
             Some((
                 _,
                 Step {
                     code: Some(code), ..
                 },
-            )) => format!("Exit code {code}."),
-            _ => "Stopped by a resource limit.".to_owned(),
+            )) => Ending::Exit(*code),
+            _ => Ending::Resource,
         }
     }
 }

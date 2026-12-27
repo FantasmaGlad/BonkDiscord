@@ -222,12 +222,9 @@ fn the_values_of_a_filter_come_from_the_catalog() -> Outcome {
         image("fedora", "44", "x86_64", 'c'),
     ])?;
     let arch = known.values(Field::Arch, "");
-    assert_eq!(
-        arch[0],
-        ("aarch64 (2 images)".to_owned(), "aarch64".to_owned())
-    );
+    assert_eq!((arch[0].id.as_str(), arch[0].images), ("aarch64", Some(2)));
     assert_eq!(known.values(Field::System, "fed").len(), 1);
-    assert_eq!(known.values(Field::Usage, "every")[0].1, "office");
+    assert_eq!(known.values(Field::Usage, "every")[0].id, "office");
     Ok(())
 }
 

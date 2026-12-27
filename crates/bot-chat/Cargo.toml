@@ -17,6 +17,7 @@ bot-github.workspace = true
 bot-knowledge.workspace = true
 bot-simulation.workspace = true
 bot-store.workspace = true
+bot-text.workspace = true
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"

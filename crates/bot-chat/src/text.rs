@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use bot_text::Language;
+
 const HIDDEN_SPACE: char = '\u{200b}';
 const FENCE: &str = "```";
 const MARKUP: [char; 11] = ['\\', '*', '_', '~', '|', '`', '[', ']', '<', '>', '#'];
@@ -32,10 +34,6 @@ pub(crate) fn foreign(text: &str, limit: usize) -> String {
     notes(&text, limit)
 }
 
-pub(crate) fn count(number: usize, one: &str, many: &str) -> String {
-    format!("{number} {}", if number == 1 { one } else { many })
-}
-
 pub(crate) fn code_block(language: &str, text: &str) -> String {
     let safe = text.replace("```", &format!("`{HIDDEN_SPACE}`{HIDDEN_SPACE}`"));
     format!("```{language}\n{}\n```", safe.trim_end())
@@ -55,20 +53,24 @@ pub(crate) fn cell(text: &str, width: usize) -> String {
     format!("{kept:<width$}")
 }
 
-pub(crate) fn size(bytes: u64) -> String {
+pub(crate) fn size(bytes: u64, language: Language) -> String {
     const UNITS: [(&str, u64); 4] = [
-        ("TB", 1_000_000_000_000),
-        ("GB", 1_000_000_000),
-        ("MB", 1_000_000),
-        ("kB", 1_000),
+        ("T", 1_000_000_000_000),
+        ("G", 1_000_000_000),
+        ("M", 1_000_000),
+        ("k", 1_000),
     ];
+    let (point, byte) = match language {
+        Language::English => (".", "B"),
+        Language::French => (",", "o"),
+    };
     for (unit, value) in UNITS {
         if bytes >= value {
             let tenths = bytes / (value / 10);
-            return format!("{}.{} {unit}", tenths / 10, tenths % 10);
+            return format!("{}{point}{} {unit}{byte}", tenths / 10, tenths % 10);
         }
     }
-    format!("{bytes} B")
+    format!("{bytes} {byte}")
 }
 
 #[cfg(test)]
@@ -101,15 +103,9 @@ mod tests {
     }
 
     #[test]
-    fn one_is_singular() {
-        assert_eq!(count(1, "image", "images"), "1 image");
-        assert_eq!(count(0, "image", "images"), "0 images");
-    }
-
-    #[test]
     fn sizes_are_decimal() {
-        assert_eq!(size(999), "999 B");
-        assert_eq!(size(30_752_636_928), "30.7 GB");
-        assert_eq!(size(4_000_787_030_016), "4.0 TB");
+        assert_eq!(size(999, Language::English), "999 B");
+        assert_eq!(size(30_752_636_928, Language::English), "30.7 GB");
+        assert_eq!(size(4_000_787_030_016, Language::French), "4,0 To");
     }
 }

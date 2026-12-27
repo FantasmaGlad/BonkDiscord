@@ -13,7 +13,7 @@ pub fn image(id: usize, family: &str, version: &str, arch: &str) -> Value {
 pub fn catalog(sequence: u64, images: &[Value]) -> String {
     json!({"sequence": sequence, "expires_unix": sequence + 1000, "images": images,
         "families": [{"id": "debian", "name": "Debian", "uses": ["server"]}, {"id": "fedora", "name": "Fedora", "uses": ["server", "beginner"]}],
-        "taxonomy": {"uses": [{"id": "server", "en": "Servers"}]}})
+        "taxonomy": {"uses": [{"id": "server", "en": "Servers", "fr": "Serveurs"}]}})
     .to_string()
 }
 

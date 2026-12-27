@@ -96,7 +96,8 @@ async fn hashes_are_checked_from_a_text_and_a_message() -> Result<(), Fault> {
         .interact(&command(1, "hash", &[("sha256", &two)]))
         .await?;
     assert!(
-        text(&answer).contains("2 hashes: 1 official, 0 replaced, 0 different, 1 unknown."),
+        text(&answer)
+            .contains("2 hashes: 1 official, 0 replaced, 0 different, 1 unknown, 0 not confirmed."),
         "{answer}"
     );
     let old = service.bot.knowledge.catalog();
@@ -205,5 +206,51 @@ async fn the_first_heartbeat_waits_for_discord() -> Result<(), Fault> {
     service.bot.set_connected(true);
     assert!(later.await?);
     assert!(service.bot.connects_within(wait).await);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_french_member_reads_french() -> Result<(), Fault> {
+    let service = loaded("french").await?;
+    let ask = |name: &str, options: &[(&str, &str)]| {
+        let mut asked = command(1, name, options);
+        asked["locale"] = json!("fr");
+        asked
+    };
+    let hash = format!("{:064x}", 4);
+    for (name, options, expected) in [
+        (
+            "find",
+            vec![("system", "Debian")],
+            "**10 images**, page 1 sur 2",
+        ),
+        ("image", vec![("name", "debian 4")], "2,0 Go, stable"),
+        (
+            "hash",
+            vec![("sha256", hash.as_str())],
+            "le fichier de son [éditeur]",
+        ),
+        ("run", vec![("command", "list | cat")], "relève d'un shell"),
+        ("run", vec![("command", "gui")], "elle ouvre une fenêtre"),
+        ("run", vec![("command", "list")], "**PC portable Linux**"),
+        ("machines", vec![], "Serveur Linux: disque système SATA"),
+        ("packages", vec![("manager", "apt")], "**APT : Debian"),
+        ("help", vec![], "`/run` Lancer une commande bonk"),
+        (
+            "follow",
+            vec![("system", "fedora")],
+            "Vous suivez **Fedora**",
+        ),
+        ("unfollow", vec![], "votre identifiant est effacé"),
+    ] {
+        let answer = service.interact(&ask(name, &options)).await?;
+        assert!(text(&answer).contains(expected), "{name}: {answer}");
+    }
+    let mut start = ask("recommend", &[]);
+    let answer = service.interact(&start).await?;
+    assert!(answer.to_string().contains("Serveurs"), "{answer}");
+    start["locale"] = json!("de");
+    let answer = service.interact(&start).await?;
+    assert!(text(&answer).contains("What will the computer"), "{answer}");
     Ok(())
 }

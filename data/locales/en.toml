@@ -1,0 +1,290 @@
+catalog_missing = "The catalog is not loaded. Try again in a minute."
+failed = "This command failed. Try again."
+expired = "This control has expired. Run the command again."
+changed = "This command has changed. Reload Discord, then try again."
+publisher = "Publisher"
+download_link = "Download"
+all_files = "All files"
+
+[limit]
+member = "Too many commands. Try again in {seconds} s."
+
+[channel]
+stable = "stable"
+lts = "long-term support"
+end_of_life = "end of life"
+archive = "archive"
+
+[file]
+large = "The file is larger than {size}."
+foreign = "The file is not hosted by Discord. Attach it to the command."
+lost = "Discord did not return the file. Send it again."
+unread = "The file could not be read. Send it again."
+
+[mention]
+empty = "Write a command after the mention, such as `@Bonk list --all`. `/help` lists the others."
+
+[remove]
+label = "Remove"
+other = "Only its author removes this answer."
+
+[run]
+busy = "Every simulated machine is busy. Try again in a moment."
+failed = "The simulation failed. Try again."
+dry = "On a simulated machine, a write takes `--dry-run`, or `--simulate` with an image file."
+explain = "Explain {code}"
+
+[ending]
+time = "Stopped at the time limit."
+output = "Stopped at the output limit."
+resource = "Stopped by a resource limit."
+exit = "Exit code {code}."
+
+[refusal]
+empty = "No command to run. Example: `bonk list --all`."
+long = "A script holds {limit} characters at most."
+lines = "A script holds {limit} commands at most."
+shell = "`{found}` belongs to a shell. Only `bonk` commands run here, one per line."
+quote = "A quote is not closed."
+control = "A control character is not accepted."
+command = "`{name}` is not a `bonk` command that runs here."
+option = "`{name}` is not accepted: {reason}."
+address = "An address is not accepted: {reason}."
+unavailable = "`bonk {name}` does not run here: {reason}."
+
+[reason]
+network = "a simulated machine has no network; `/image` reads the catalog"
+host = "it describes the computer it runs on, and this one is simulated"
+optical = "a simulated machine has no optical drive"
+serve = "it waits for a program on its standard input"
+window = "it opens a window"
+machine = "the machine is chosen with the `machine` option"
+log = "the log is shown with `-v`"
+
+[machines]
+title = "Simulated machines"
+files = "Files on each machine"
+disks = "The disks are listed by `/run` with `bonk list --all`."
+
+[explain]
+exit = "Exit code {code}."
+none = "No Bonk error code matches. `/explain` completes as you type."
+message = "This message contains no Bonk error code."
+
+[release]
+missing = "The latest release is not loaded. Try again in a minute."
+link = "Release"
+
+[issue]
+repository = "Choose a repository from the list."
+number = "Give the number of the issue or pull request."
+often = "Too many GitHub lookups. Try again in a few minutes."
+none = "{repository} has no issue or pull request #{number}."
+silent = "GitHub does not answer. Try again in a minute."
+link = "Open on GitHub"
+issue = "Issue"
+pull = "Pull request"
+open = "open"
+closed = "closed"
+by = "by {author}"
+
+[help]
+title = "Bonk on Discord"
+mention = "A mention also runs a command; the machine is optional:"
+menu = "On a message, the menu Apps runs its commands, explains its error codes or checks its hashes."
+link = "Reference"
+
+[invite]
+none = "No invitation is configured."
+title = "The Bonk server"
+link = "Join"
+
+[add]
+none = "This bot serves the Bonk server only."
+text = "**Add Bonk**\nTo a server, with the Manage Server permission there, or to your account, to have its commands everywhere."
+link = "Add the bot"
+
+[bonk]
+none = "Choose a member."
+self = "<@{author}> bonks themself. Verification: passed."
+other = "<@{author}> bonks <@{target}>. Verification: passed."
+
+[packages]
+none = "Choose a manager from the list, or see {page}."
+bonk = "This manager has no package of Bonk."
+app = "This manager has no package of the graphical app: `/download` gives its file."
+link = "Update and remove"
+
+[download]
+platform = "Choose a platform from the list."
+none = "Bonk has no file for {platform} on this processor ({cpu}). These exist:"
+
+[edition]
+gui = "Graphical app and command line"
+cli = "Command line only"
+
+[diagnose]
+attach = "Attach the file that `bonk diagnose` writes."
+wrong = "This is no file of `bonk diagnose`: {error}."
+title = "**bonk {version}** on {system}"
+latest = "The latest release is {version}."
+no_disk = "No physical disk in this report."
+error = "Enumeration failed: {error}"
+
+[diagnose.hidden]
+one = "{n} other disk is not shown."
+many = "{n} other disks are not shown."
+
+[image]
+none = "No image of the catalog matches. `/image` completes as you type."
+released = "released {day}"
+no_usb = "Does not boot from a USB drive."
+stale = "The publisher did not answer at the last check: this is the last verified link."
+page = "This image is downloaded from the page of its publisher."
+show = "Show an image"
+
+[compare]
+two = "Choose two images of the catalog. `/compare` completes as you type."
+same = "Both names lead to the same image."
+title = "**{first}** and **{second}**"
+missing = "not given"
+yes = "yes"
+no = "no"
+version = "Version"
+edition = "Edition"
+arch = "Architecture"
+kind = "Type"
+desktop = "Desktop"
+size = "Size"
+memory = "Memory"
+released = "Released"
+support = "Support"
+usb = "USB boot"
+
+[find]
+expired = "This search has expired. Run `/find` again."
+none = "No image of the catalog matches every filter. Remove one."
+page = "**{images}**, page {page} of {pages}"
+previous = "Previous"
+next = "Next"
+long = "This search is too long for page buttons. Shorten the text to see the rest."
+
+[find.images]
+one = "{n} image"
+many = "{n} images"
+
+[hash]
+expected = "No SHA-256 hash here: 64 hexadecimal digits are expected, or a file such as `SHA256SUMS`."
+official = "`{start}` OK: **{title}**, the file of its [publisher](<{link}>)."
+expired = "`{start}` NOT CONFIRMED: **{title}** in a catalog past its date, which proves nothing."
+former = "`{start}` OLD: **{title}**, replaced in the catalog of {day}."
+different = "`{start}` DIFFERENT: the catalog has another hash for this file name, **{title}**. The file is damaged, changed, or another build: do not write it."
+unknown = "`{start}` UNKNOWN: no image of the catalog has this hash. This says nothing about the file."
+first = "Only the first {n} are listed."
+total = "{n} hashes: {official} official, {former} replaced, {different} different, {unknown} unknown, {expired} not confirmed."
+date = "Compared with the signed catalog of {date}."
+date_expired = "Compared with the signed catalog of {date}, expired on {end}."
+
+[recommend]
+use = "What will the computer be used for?"
+use_hint = "Choose a use"
+cpu = "**Which processor?**\n`x86_64` is most PCs. `aarch64` is ARM64, such as a Raspberry Pi. `i686` is x86, for old 32-bit PCs."
+memory = "**How much memory does the computer have?**"
+more = "16 GB or more"
+unknown = "I don't know"
+first = "**Is this the first system you install?**"
+yes = "Yes"
+no = "No"
+expired = "This choice has expired. Run `/recommend` again."
+none = "No supported image of the catalog fits. Run `/recommend` again with another use, or `/find`."
+title = "These fit"
+needs = "needs {memory} MB of memory"
+unstated = "its publisher states no memory requirement"
+order = "In the order of the catalog, supported versions only."
+
+[follow]
+unknown = "No system of the catalog has this name. `/follow` completes as you type."
+no_arch = "{system} has no `{arch}` image in the catalog."
+limit = "A member follows {limit} systems at most. `/unfollow` removes one."
+done = "You follow **{system}**. A private message tells you when a version, a link or a hash changes, once per publication of the catalog.\nYour identifier is kept for this only, until `/unfollow` or until Discord can no longer deliver a message to you. Allow direct messages to receive them."
+on = "{system} on {arch}"
+none = "You follow no system. `/follow` with a system starts."
+title = "You follow"
+every = "every architecture"
+not = "You do not follow {system}."
+nothing = "You follow no system."
+stopped = "You no longer follow {system}."
+erased = "You follow nothing now, and your identifier is erased."
+stop = "Stop {system}"
+stop_all = "Stop all"
+
+[digest]
+title = "Catalog of {date}"
+after = "after {version}"
+from = "from {before} to {after}"
+
+[digest.more]
+one = "{n} more on the page of this publication."
+many = "{n} more on the page of this publication."
+
+[change]
+system_added = "New systems"
+system_removed = "Systems removed"
+version = "New versions"
+hash = "Files replaced by their publisher, same version"
+address = "Links moved"
+channel = "Support changed"
+added = "New images"
+removed = "Images removed"
+offered = "Downloads added"
+withdrawn = "Downloads withdrawn"
+link_down = "Links that stopped answering"
+link_back = "Links that answer again"
+
+[command]
+run = "Run a bonk command on a simulated machine"
+machines = "List the simulated machines and their files"
+explain = "Explain a Bonk error code"
+image = "Show an image of the signed catalog"
+find = "Search the images of the signed catalog"
+hash = "Check a SHA-256 hash against the signed catalog"
+compare = "Compare two images of the catalog"
+recommend = "Answer four questions and get up to three images"
+follow = "Get a private message when a system changes"
+unfollow = "Stop these private messages"
+release = "Show the latest release of Bonk"
+download = "Get a file of the latest Bonk release"
+packages = "Get the commands that add the repository and install Bonk"
+issue = "Show an issue or a pull request of Bonk"
+diagnose = "Read the file bonk diagnose writes, shown to you alone"
+help = "List the commands of this bot"
+bonk = "Bonk a member"
+invite = "Get the invitation to the Bonk server"
+add = "Add this bot to your server or your account"
+
+[option]
+command = "The command, such as: bonk list --all"
+machine = "The simulated machine"
+code = "The code, such as E1003, or words of its title"
+name = "The system, version and architecture"
+sha256 = "One hash or several"
+hashes = "A file of hashes, such as SHA256SUMS"
+first = "One image"
+second = "The other"
+system = "The system, such as Debian"
+arch = "The processor, such as aarch64 for ARM64"
+type = "The kind of image: live, installer, rescue"
+desktop = "The desktop, such as gnome"
+use = "What it is for, such as servers"
+max_gb = "The largest download, in GB"
+text = "Words of the name or version"
+follow = "The system; without it, what you follow is listed"
+unfollow = "The system; without it, all of them"
+platform = "The system Bonk runs on"
+cpu = "Its processor; the most common one by default"
+edition = "With the graphical app, or the command line only"
+manager = "The package manager"
+number = "Its number"
+repository = "Its repository"
+report = "The JSON file that bonk diagnose writes"
+member = "The member to bonk"

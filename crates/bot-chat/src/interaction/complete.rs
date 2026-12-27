@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use bot_catalog::{Field, Image};
+use bot_catalog::{Field, Image, Value};
 use bot_knowledge::ErrorCode;
+use bot_text::Language;
 use twilight_model::application::command::{CommandOptionChoice, CommandOptionChoiceValue};
 use twilight_model::application::interaction::application_command::{
     CommandData, CommandOptionValue,
@@ -11,29 +12,29 @@ use twilight_model::http::interaction::{
     InteractionResponse, InteractionResponseData, InteractionResponseType,
 };
 
-use crate::bot::Bot;
+use crate::ask::Ask;
 use crate::text;
 
 const MAX_CHOICES: usize = 25;
 const MAX_LABEL: usize = 100;
 
-pub(super) fn respond(bot: &Bot, member: u64, data: &CommandData) -> InteractionResponse {
+pub(super) fn respond(ask: &Ask, data: &CommandData) -> InteractionResponse {
     let focused = data.options.iter().find_map(|option| match &option.value {
         CommandOptionValue::Focused(text, _) => Some((option.name.as_str(), text.as_str())),
         _ => None,
     });
     let (name, typed) = focused.unwrap_or_default();
-    let catalog = bot.knowledge.catalog();
+    let catalog = ask.bot.knowledge.catalog();
     let choices = match (data.name.as_str(), Field::named(name)) {
-        ("explain", _) => codes(bot.knowledge.codes.search(typed)),
+        ("explain", _) => codes(ask.bot.knowledge.codes.search(typed)),
         ("image" | "compare", _) => images(&catalog.search(typed, MAX_CHOICES)),
         ("unfollow", _) => {
-            let own = bot.store.followed_by(member);
+            let own = ask.bot.store.followed_by(ask.member);
             let mut known = catalog.values(Field::System, typed);
-            known.retain(|(_, id)| own.iter().any(|follow| follow.system == *id));
-            values(&known)
+            known.retain(|value| own.iter().any(|follow| follow.system == value.id));
+            values(ask, &known)
         }
-        (_, Some(field)) => values(&catalog.values(field, typed)),
+        (_, Some(field)) => values(ask, &catalog.values(field, typed)),
         _ => Vec::new(),
     };
     InteractionResponse {
@@ -68,7 +69,20 @@ fn images(found: &[&Image]) -> Vec<CommandOptionChoice> {
         .collect()
 }
 
-fn values(known: &[(String, String)]) -> Vec<CommandOptionChoice> {
+pub(super) fn label(ask: &Ask, value: &Value) -> String {
+    let name = match (ask.language, &value.french) {
+        (Language::French, Some(french)) => french,
+        _ => &value.name,
+    };
+    match value.images {
+        Some(images) => format!("{name} ({})", ask.language.count("find.images", images)),
+        None => name.clone(),
+    }
+}
+
+fn values(ask: &Ask, known: &[Value]) -> Vec<CommandOptionChoice> {
     let known = known.iter().take(MAX_CHOICES);
-    known.map(|(label, id)| choice(label, id)).collect()
+    known
+        .map(|value| choice(&label(ask, value), &value.id))
+        .collect()
 }

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use bot_text::Language;
 use tokio::sync::watch;
 use twilight_gateway::{
     CloseFrame, Config, ConfigBuilder, Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt,
@@ -13,13 +14,11 @@ use twilight_model::channel::message::AllowedMentions;
 use twilight_model::gateway::payload::outgoing::update_presence::UpdatePresencePayload;
 use twilight_model::gateway::presence::{Activity, ActivityType, MinimalActivity, Status};
 
+use crate::ask::Ask;
 use crate::bot::Bot;
 use crate::interaction::run::run;
 use crate::reply::{Reply, flags};
 use bot_core::moment::hour_now;
-
-const EMPTY: &str =
-    "Write a command after the mention, such as `@Bonk list --all`. `/help` lists the others.";
 
 pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool>) {
     let mut shard = Shard::with_config(ShardId::ONE, configure(token));
@@ -74,7 +73,7 @@ fn configure(token: String) -> Config {
     }
 }
 
-pub async fn answer_mention(bot: &Bot, message: &Message) {
+pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
     let Some(request) = request(bot, message) else {
         return;
     };
@@ -82,11 +81,16 @@ pub async fn answer_mention(bot: &Bot, message: &Message) {
     if bot.mentions.admit(author, Instant::now()).is_err() {
         return;
     }
+    let ask = Ask {
+        bot: Arc::clone(bot),
+        language: Language::default(),
+        member: author,
+    };
     let reply = if request.is_empty() {
-        Reply::public(EMPTY)
+        Reply::public(ask.text("mention.empty"))
     } else {
         let (machine, script) = split_machine(bot, request);
-        run(bot, author, machine, script).await
+        run(&ask, machine, script).await
     };
     bot.store.count("run", hour_now());
     let files: Vec<_> = reply.file.iter().cloned().collect();

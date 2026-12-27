@@ -4,76 +4,73 @@
 use std::fmt::Write as _;
 
 use bot_catalog::Image;
+use bot_text::Language;
 
 use super::options::Options;
-use crate::bot::Bot;
+use crate::ask::Ask;
+use crate::digest::channel;
 use crate::reply::Reply;
 use crate::text;
 
-pub(super) const NOT_LOADED: &str = "The catalog is not loaded. Try again in a minute.";
 const LABEL: usize = 14;
 const COLUMN: usize = 26;
 
-pub(super) fn image(bot: &Bot, typed: Option<&str>) -> Reply {
+pub(super) fn image(ask: &Ask, typed: Option<&str>) -> Reply {
     let typed = typed.unwrap_or_default();
-    let catalog = bot.knowledge.catalog();
+    let catalog = ask.bot.knowledge.catalog();
     if catalog.images().is_empty() {
-        return Reply::private(NOT_LOADED);
+        return ask.refuse("catalog_missing");
     }
     let found = catalog
         .find(typed)
         .or_else(|| catalog.search(typed, 1).into_iter().next());
     match found {
-        Some(image) => show(image),
-        None => Reply::private("No image of the catalog matches. `/image` completes as you type."),
+        Some(image) => show(ask, image),
+        None => ask.refuse("image.none"),
     }
 }
 
-pub(super) fn facts(image: &Image) -> String {
-    let mut facts: Vec<String> = Vec::new();
-    facts.extend(image.download.as_ref().map(|d| text::size(d.size_bytes)));
-    facts.push(image.channel.replace('_', " "));
-    facts.extend(image.released.as_ref().map(|day| format!("released {day}")));
-    facts.join(", ")
+pub(super) fn facts(image: &Image, language: Language) -> String {
+    let size = image.download.as_ref();
+    let size = size.map(|download| text::size(download.size_bytes, language));
+    let released = image.released.as_ref();
+    let released = released.map(|day| language.fill("image.released", &[("day", day)]));
+    let facts = [size, Some(channel(&image.channel, language)), released];
+    facts.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
-fn show(image: &Image) -> Reply {
-    let mut shown = format!("**{} {}**\n{}", image.title(), image.arch, facts(image));
+fn show(ask: &Ask, image: &Image) -> Reply {
+    let facts = facts(image, ask.language);
+    let mut shown = format!("**{} {}**\n{facts}", image.title(), image.arch);
+    let mut add = |text: &str| {
+        let _ = write!(shown, "\n{text}");
+    };
     if !image.usb_boot {
-        shown.push_str("\nDoes not boot from a USB drive.");
+        add(ask.text("image.no_usb"));
     }
     if image.is_stale() {
-        shown.push_str(
-            "\nThe publisher did not answer at the last check: this is the last verified link.",
-        );
+        add(ask.text("image.stale"));
     }
     if let Some(note) = &image.note {
-        let _ = write!(shown, "\n{note}");
+        add(note);
     }
     let Some(download) = &image.download else {
-        let command = text::code_block("sh", "bonk write <disk> <file>");
-        let _ = write!(
-            shown,
-            "\nThis image is downloaded from the page of its publisher.\n{command}"
-        );
-        return Reply::public(shown).link("Publisher", image.page());
+        add(ask.text("image.page"));
+        add(&text::code_block("sh", "bonk write <disk> <file>"));
+        return Reply::public(shown).link(ask.text("publisher"), image.page());
     };
+    add(&format!("SHA-256 `{}`", download.sha256));
     let command = format!("bonk write <disk> --image {}", image.id);
-    let _ = write!(
-        shown,
-        "\nSHA-256 `{}`\n{}",
-        download.sha256,
-        text::code_block("sh", &command)
-    );
+    add(&text::code_block("sh", &command));
     Reply::public(shown)
-        .link("Download", &download.url)
-        .link("Publisher", image.page())
+        .link(ask.text("download_link"), &download.url)
+        .link(ask.text("publisher"), image.page())
 }
 
-pub(super) fn compare(bot: &Bot, options: &Options<'_>) -> Reply {
-    let catalog = bot.knowledge.catalog();
+pub(super) fn compare(ask: &Ask, options: &Options<'_>) -> Reply {
+    let catalog = ask.bot.knowledge.catalog();
     if catalog.images().is_empty() {
-        return Reply::private(NOT_LOADED);
+        return ask.refuse("catalog_missing");
     }
     let read = |name: &str| {
         let typed = options.text(name).unwrap_or_default();
@@ -82,41 +79,48 @@ pub(super) fn compare(bot: &Bot, options: &Options<'_>) -> Reply {
             .or_else(|| catalog.search(typed, 1).into_iter().next())
     };
     let (Some(first), Some(second)) = (read("first"), read("second")) else {
-        return Reply::private(
-            "Two images of the catalog are expected. `/compare` completes as you type.",
-        );
+        return ask.refuse("compare.two");
     };
     if first.id == second.id {
-        return Reply::private("Both names lead to the same image.");
+        return ask.refuse("compare.same");
     }
     let mut table = String::new();
-    for ((label, left), (_, right)) in rows(first).into_iter().zip(rows(second)) {
-        let cell = |value: &str| text::cell(value, COLUMN);
-        let _ = writeln!(table, "{label:<LABEL$}{} {}", cell(&left), right);
+    let pairs = rows(ask, first).into_iter().zip(rows(ask, second));
+    for ((label, left), (_, right)) in pairs {
+        let label = text::cell(label, LABEL);
+        let _ = writeln!(table, "{label}{} {right}", text::cell(&left, COLUMN));
     }
-    Reply::public(format!(
-        "**{}** and **{}**\n{}",
-        first.title(),
-        second.title(),
-        text::code_block("text", &table)
-    ))
+    let title = ask.fill(
+        "compare.title",
+        &[("first", &first.title()), ("second", &second.title())],
+    );
+    Reply::public(format!("{title}\n{}", text::code_block("text", &table)))
 }
 
-fn rows(image: &Image) -> [(&'static str, String); 10] {
-    let or_not = |value: &Option<String>| value.clone().unwrap_or_else(|| "not given".to_owned());
+fn rows(ask: &Ask, image: &Image) -> [(&'static str, String); 10] {
+    let or_not =
+        |value: Option<String>| value.unwrap_or_else(|| ask.text("compare.missing").to_owned());
     let size = image.download.as_ref();
-    let memory = image.ram_mb.map(|megabytes| format!("{megabytes} MB"));
-    let answer = |yes: bool| if yes { "yes" } else { "no" }.to_owned();
+    let size = size.map(|download| text::size(download.size_bytes, ask.language));
+    let memory = image
+        .ram_mb
+        .map(|megabytes| text::size(megabytes * 1_000_000, ask.language));
+    let usb = if image.usb_boot {
+        "compare.yes"
+    } else {
+        "compare.no"
+    };
     [
-        ("Version", image.version.clone()),
-        ("Edition", or_not(&image.edition)),
-        ("Architecture", image.arch.clone()),
-        ("Type", or_not(&image.kind)),
-        ("Desktop", or_not(&image.desktop)),
-        ("Size", or_not(&size.map(|d| text::size(d.size_bytes)))),
-        ("Memory", or_not(&memory)),
-        ("Released", or_not(&image.released)),
-        ("Support", image.channel.replace('_', " ")),
-        ("USB boot", answer(image.usb_boot)),
+        ("version", image.version.clone()),
+        ("edition", or_not(image.edition.clone())),
+        ("arch", image.arch.clone()),
+        ("kind", or_not(image.kind.clone())),
+        ("desktop", or_not(image.desktop.clone())),
+        ("size", or_not(size)),
+        ("memory", or_not(memory)),
+        ("released", or_not(image.released.clone())),
+        ("support", channel(&image.channel, ask.language)),
+        ("usb", ask.text(usb).to_owned()),
     ]
+    .map(|(name, value)| (ask.text(&format!("compare.{name}")), value))
 }

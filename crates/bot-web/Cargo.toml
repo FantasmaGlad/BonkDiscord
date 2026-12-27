@@ -19,6 +19,7 @@ bot-github.workspace = true
 bot-knowledge.workspace = true
 bot-simulation.workspace = true
 bot-store.workspace = true
+bot-text.workspace = true
 ed25519-dalek = "3.0.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

@@ -14,25 +14,19 @@ pub enum Edition {
 }
 
 impl Edition {
-    pub const ALL: [(Self, &'static str, &'static str); 2] = [
-        (Self::Window, "gui", "Graphical app and command line"),
-        (Self::CommandLine, "cli", "Command line only"),
-    ];
+    pub const ALL: [Self; 2] = [Self::Window, Self::CommandLine];
 
     #[must_use]
     pub fn named(id: &str) -> Option<Self> {
-        let mut known = Self::ALL.iter();
-        known
-            .find(|(_, known, _)| *known == id)
-            .map(|(edition, ..)| *edition)
+        Self::ALL.into_iter().find(|edition| edition.id() == id)
     }
 
     #[must_use]
-    pub fn title(self) -> &'static str {
-        let mut known = Self::ALL.iter();
-        known
-            .find(|(edition, ..)| *edition == self)
-            .map_or("", |(_, _, title)| title)
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Window => "gui",
+            Self::CommandLine => "cli",
+        }
     }
 }
 
@@ -120,7 +114,7 @@ impl Setup {
         let packages: PackageFile = toml::from_str(packages).map_err(ReadError::new)?;
         let downloads: DownloadFile = toml::from_str(downloads).map_err(ReadError::new)?;
         for download in &downloads.downloads {
-            for (edition, ..) in Edition::ALL {
+            for edition in Edition::ALL {
                 if download.file(edition, &download.cpu, "").is_none() {
                     let why = format!("{}: no file for {}", download.id, download.cpu);
                     return Err(ReadError::new(why));

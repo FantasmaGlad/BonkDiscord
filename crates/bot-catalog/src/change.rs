@@ -26,23 +26,38 @@ pub enum ChangeKind {
 }
 
 impl ChangeKind {
-    pub const ALL: [(Self, &'static str); 12] = [
-        (Self::SystemAdded, "New systems"),
-        (Self::SystemRemoved, "Systems removed"),
-        (Self::Version, "New versions"),
-        (
-            Self::Hash,
-            "Files replaced by their publisher, same version",
-        ),
-        (Self::Address, "Links moved"),
-        (Self::Channel, "Support changed"),
-        (Self::Added, "New images"),
-        (Self::Removed, "Images removed"),
-        (Self::Offered, "Downloads added"),
-        (Self::Withdrawn, "Downloads withdrawn"),
-        (Self::LinkDown, "Links that stopped answering"),
-        (Self::LinkBack, "Links that answer again"),
+    pub const ALL: [Self; 12] = [
+        Self::SystemAdded,
+        Self::SystemRemoved,
+        Self::Version,
+        Self::Hash,
+        Self::Address,
+        Self::Channel,
+        Self::Added,
+        Self::Removed,
+        Self::Offered,
+        Self::Withdrawn,
+        Self::LinkDown,
+        Self::LinkBack,
     ];
+
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::SystemAdded => "system_added",
+            Self::SystemRemoved => "system_removed",
+            Self::Version => "version",
+            Self::Hash => "hash",
+            Self::Address => "address",
+            Self::Channel => "channel",
+            Self::Added => "added",
+            Self::Removed => "removed",
+            Self::Offered => "offered",
+            Self::Withdrawn => "withdrawn",
+            Self::LinkDown => "link_down",
+            Self::LinkBack => "link_back",
+        }
+    }
 
     #[must_use]
     pub fn is_about_a_link(self) -> bool {

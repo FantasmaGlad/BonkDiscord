@@ -45,6 +45,38 @@ impl Field {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Value {
+    pub id: String,
+    pub name: String,
+    pub french: Option<String>,
+    pub images: Option<usize>,
+}
+
+impl Value {
+    fn new(id: &str, name: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            french: None,
+            images: None,
+        }
+    }
+
+    fn names(&self) -> impl Iterator<Item = String> {
+        let names = [Some(&self.name), self.french.as_ref(), Some(&self.id)];
+        names.into_iter().flatten().map(|name| name.to_lowercase())
+    }
+
+    fn matches(&self, typed: &str) -> bool {
+        self.names().any(|name| name.contains(typed))
+    }
+
+    fn starts_with(&self, typed: &str) -> bool {
+        self.names().any(|name| name.starts_with(typed))
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
     pub system: Option<String>,
@@ -135,38 +167,40 @@ impl Catalog {
     }
 
     #[must_use]
-    pub fn values(&self, field: Field, typed: &str) -> Vec<(String, String)> {
+    pub fn values(&self, field: Field, typed: &str) -> Vec<Value> {
         let typed = typed.to_lowercase();
-        let labels: Vec<(String, String)> = match field {
+        let mut found = match field {
             Field::System => {
                 let families = self.families().iter();
-                families.map(|f| (f.name.clone(), f.id.clone())).collect()
+                families.map(|f| Value::new(&f.id, &f.name)).collect()
             }
             Field::Usage => {
                 let uses = self.uses().iter();
-                uses.map(|u| (u.name.clone(), u.id.clone())).collect()
+                uses.map(|u| Value {
+                    french: u.french.clone(),
+                    ..Value::new(&u.id, &u.name)
+                })
+                .collect()
             }
             _ => self.counted(field),
         };
-        let matches = |(label, id): &(String, String)| {
-            label.to_lowercase().contains(&typed) || id.contains(&typed)
-        };
-        let mut found: Vec<_> = labels.into_iter().filter(matches).collect();
-        found.sort_by_key(|(label, _)| !label.to_lowercase().starts_with(&typed));
+        found.retain(|value| value.matches(&typed));
+        found.sort_by_key(|value| !value.starts_with(&typed));
         found
     }
 
-    fn counted(&self, field: Field) -> Vec<(String, String)> {
+    fn counted(&self, field: Field) -> Vec<Value> {
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for value in self.images().iter().filter_map(|image| field.of(image)) {
             *counts.entry(value).or_default() += 1;
         }
         let mut counts: Vec<_> = counts.into_iter().collect();
         counts.sort_by_key(|(_, count)| Reverse(*count));
-        counts
-            .into_iter()
-            .map(|(value, count)| (format!("{value} ({count} images)"), value.to_owned()))
-            .collect()
+        let values = counts.into_iter().map(|(value, count)| Value {
+            images: Some(count),
+            ..Value::new(value, value)
+        });
+        values.collect()
     }
 }
 

@@ -6,58 +6,49 @@ use std::fmt::Write as _;
 use bot_catalog::{Field, Wish};
 use twilight_model::channel::message::component::SelectMenuOption;
 
-use super::image::{NOT_LOADED, facts};
-use crate::bot::Bot;
+use super::complete::label;
+use super::image::facts;
+use crate::ask::Ask;
 use crate::reply::Reply;
+use crate::text;
 
 const SUGGESTED: usize = 3;
 const PROCESSORS: usize = 5;
-const MEMORY: [(&str, &str); 5] = [
-    ("2 GB", "2"),
-    ("4 GB", "4"),
-    ("8 GB", "8"),
-    ("16 GB or more", "16"),
-    ("I don't know", "0"),
-];
+const MEMORY: [u64; 3] = [2, 4, 8];
+const MUCH: u64 = 16;
 
-pub(super) fn start(bot: &Bot) -> Reply {
-    let uses = bot.knowledge.catalog().values(Field::Usage, "");
+pub(super) fn start(ask: &Ask) -> Reply {
+    let uses = ask.bot.knowledge.catalog().values(Field::Usage, "");
     if uses.is_empty() {
-        return Reply::private(NOT_LOADED);
+        return ask.refuse("catalog_missing");
     }
-    let choices = uses.into_iter().map(|(label, value)| SelectMenuOption {
+    let choices = uses.into_iter().map(|usage| SelectMenuOption {
         default: false,
         description: None,
         emoji: None,
-        label,
-        value,
+        label: label(ask, &usage),
+        value: usage.id,
     });
-    Reply::private("**What will the computer be used for?**").choose(
-        "pick:",
-        "Choose a use",
-        choices.collect(),
-    )
+    let question = format!("**{}**", ask.text("recommend.use"));
+    let hint = ask.text("recommend.use_hint");
+    Reply::private(question).choose("pick:", hint, choices.collect())
 }
 
-pub(super) fn next(bot: &Bot, state: &str, chosen: Option<&str>) -> Reply {
+pub(super) fn next(ask: &Ask, state: &str, chosen: Option<&str>) -> Reply {
     let answers: Vec<&str> = match chosen {
         Some(usage) => vec![usage],
         None => state.split('|').collect(),
     };
     match answers[..] {
-        [usage] => processor(bot, usage),
-        [_, _] => ask(
-            "**How much memory does the computer have?**",
-            state,
-            MEMORY.map(|(label, value)| (label.to_owned(), value.to_owned())),
-        ),
-        [_, _, _] => ask(
-            "**Is this the first system you install?**",
-            state,
-            [("Yes", "y"), ("No", "n")].map(|(label, value)| (label.to_owned(), value.to_owned())),
-        ),
+        [usage] => processor(ask, usage),
+        [_, _] => memory(ask, state),
+        [_, _, _] => {
+            let answers = [("recommend.yes", "y"), ("recommend.no", "n")];
+            let answers = answers.map(|(key, value)| (ask.text(key).to_owned(), value.to_owned()));
+            question(ask.text("recommend.first"), state, answers)
+        }
         [usage, arch, memory, first] => suggest(
-            bot,
+            ask,
             &Wish {
                 usage: usage.to_owned(),
                 arch: arch.to_owned(),
@@ -65,52 +56,62 @@ pub(super) fn next(bot: &Bot, state: &str, chosen: Option<&str>) -> Reply {
                 first_time: first == "y",
             },
         ),
-        _ => Reply::private("This choice has expired. Run `/recommend` again."),
+        _ => ask.refuse("recommend.expired"),
     }
 }
 
-fn ask(question: &str, state: &str, answers: impl IntoIterator<Item = (String, String)>) -> Reply {
-    let question = Reply::private(question);
+fn question(text: &str, state: &str, answers: impl IntoIterator<Item = (String, String)>) -> Reply {
+    let question = Reply::private(text);
     answers.into_iter().fold(question, |reply, (label, value)| {
         reply.action(&label, format!("pick:{state}|{value}"))
     })
 }
 
-fn processor(bot: &Bot, usage: &str) -> Reply {
-    let known = bot.knowledge.catalog().values(Field::Arch, "");
-    ask(
-        "**Which processor?**\n`x86_64` is most PCs. `aarch64` is ARM64, such as a Raspberry Pi. `i686` is x86, for old 32-bit PCs.",
-        usage,
-        known
-            .into_iter()
-            .take(PROCESSORS)
-            .map(|(_, value)| (value.clone(), value)),
+fn memory(ask: &Ask, state: &str) -> Reply {
+    let sizes = MEMORY.map(|gb| {
+        let label = text::size(gb * 1_000_000_000, ask.language);
+        (label.replace(".0", "").replace(",0", ""), gb.to_string())
+    });
+    let more = (ask.text("recommend.more").to_owned(), MUCH.to_string());
+    let unknown = (ask.text("recommend.unknown").to_owned(), "0".to_owned());
+    question(
+        ask.text("recommend.memory"),
+        state,
+        sizes.into_iter().chain([more, unknown]),
     )
 }
 
-fn suggest(bot: &Bot, wish: &Wish) -> Reply {
-    let catalog = bot.knowledge.catalog();
+fn processor(ask: &Ask, usage: &str) -> Reply {
+    let known = ask.bot.knowledge.catalog().values(Field::Arch, "");
+    let known = known.into_iter().take(PROCESSORS);
+    question(
+        ask.text("recommend.cpu"),
+        usage,
+        known.map(|arch| (arch.id.clone(), arch.id)),
+    )
+}
+
+fn suggest(ask: &Ask, wish: &Wish) -> Reply {
+    let catalog = ask.bot.knowledge.catalog();
     let found = catalog.recommend(wish, SUGGESTED);
     if found.is_empty() {
-        return Reply::private(
-            "No supported image of the catalog fits. Run `/recommend` again with another use, or `/find`.",
-        );
+        return ask.refuse("recommend.none");
     }
-    let mut shown = String::from("**These fit**\n");
+    let mut shown = format!("**{}**\n", ask.text("recommend.title"));
     for image in &found {
         let memory = match image.ram_mb {
-            Some(needed) => format!("needs {needed} MB of memory"),
-            None => "its publisher states no memory requirement".to_owned(),
+            Some(needed) => ask.fill("recommend.needs", &[("memory", &needed)]),
+            None => ask.text("recommend.unstated").to_owned(),
         };
         let _ = writeln!(
             shown,
             "**{} {}**: {}, {memory}.",
             image.title(),
             image.arch,
-            facts(image)
+            facts(image, ask.language)
         );
     }
-    shown.push_str("\nIn the order of the catalog, supported versions only.");
+    let _ = write!(shown, "\n{}", ask.text("recommend.order"));
     let choices = found.iter().map(|image| SelectMenuOption {
         default: false,
         description: None,
@@ -118,5 +119,5 @@ fn suggest(bot: &Bot, wish: &Wish) -> Reply {
         label: image.title(),
         value: image.id.clone(),
     });
-    Reply::private(shown).choose("image:", "Show an image", choices.collect())
+    Reply::private(shown).choose("image:", ask.text("image.show"), choices.collect())
 }

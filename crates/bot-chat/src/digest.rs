@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use bot_catalog::{Change, ChangeKind};
+use bot_text::Language;
 
 use crate::text;
 
@@ -16,21 +17,33 @@ struct Line<'a> {
     images: Vec<&'a Change>,
 }
 
-fn detail(change: &Change) -> String {
+fn detail(change: &Change, language: Language) -> String {
     match (change.kind, &change.before, &change.after) {
-        (ChangeKind::Version, Some(before), _) => format!(", after {before}"),
+        (ChangeKind::Version, Some(before), _) => {
+            format!(
+                ", {}",
+                language.fill("digest.after", &[("version", before)])
+            )
+        }
         (ChangeKind::Channel, Some(before), Some(after)) => {
-            let plain = |channel: &str| channel.replace('_', " ");
-            format!(", from {} to {}", plain(before), plain(after))
+            let (before, after) = (channel(before, language), channel(after, language));
+            let values: [(&str, &dyn std::fmt::Display); 2] =
+                [("before", &before), ("after", &after)];
+            format!(", {}", language.fill("digest.from", &values))
         }
         _ => String::new(),
     }
 }
 
-fn lines<'a>(changes: &[&'a Change]) -> Vec<Line<'a>> {
+pub(crate) fn channel(id: &str, language: Language) -> String {
+    let known = language.get(&format!("channel.{id}"));
+    known.map_or_else(|| id.replace('_', " "), str::to_owned)
+}
+
+fn lines<'a>(changes: &[&'a Change], language: Language) -> Vec<Line<'a>> {
     let mut lines: Vec<Line<'a>> = Vec::new();
     for change in changes {
-        let detail = detail(change);
+        let detail = detail(change, language);
         let same = |line: &&mut Line<'a>| {
             line.kind == change.kind && line.title == change.title && line.detail == detail
         };
@@ -64,11 +77,12 @@ fn write(line: &Line<'_>) -> String {
     format!("{}{images}{}", line.title, line.detail)
 }
 
-pub(crate) fn digest(changes: &[&Change], page: &str) -> String {
-    let lines = lines(changes);
+fn digest(changes: &[&Change], page: &str, language: Language) -> String {
+    let lines = lines(changes, language);
     let mut shown = String::new();
     let mut told = 0;
-    for (kind, heading) in ChangeKind::ALL {
+    for kind in ChangeKind::ALL {
+        let heading = language.text(&format!("change.{}", kind.id()));
         let mut opened = false;
         for line in lines.iter().filter(|line| line.kind == kind) {
             let text = write(line);
@@ -85,7 +99,7 @@ pub(crate) fn digest(changes: &[&Change], page: &str) -> String {
     }
     let left = changes.len() - told;
     if left > 0 {
-        let _ = writeln!(shown, "\n{left} more on the page of this publication.");
+        let _ = writeln!(shown, "\n{}", language.count("digest.more", left));
     }
     let _ = write!(shown, "\n<{page}>");
     shown
@@ -104,13 +118,11 @@ pub(crate) fn hashes(changes: &[&Change]) -> Option<String> {
     (!list.is_empty()).then_some(list)
 }
 
-pub(crate) fn heading(sequence: u64) -> String {
-    format!("**Catalog of {}**", bot_core::moment::stamp(sequence))
-}
-
-pub(crate) fn short(changes: &[&Change], page: &str, sequence: u64) -> String {
-    let body = digest(changes, page);
-    text::cut(&format!("{}\n{body}", heading(sequence)), 1900)
+pub(crate) fn short(changes: &[&Change], page: &str, sequence: u64, language: Language) -> String {
+    let date = bot_core::moment::stamp(sequence);
+    let title = language.fill("digest.title", &[("date", &date)]);
+    let body = digest(changes, page, language);
+    text::cut(&format!("**{title}**\n{body}"), 1900)
 }
 
 #[cfg(test)]
@@ -132,7 +144,7 @@ mod tests {
             change(ChangeKind::LinkDown, "Fedora 42", "aarch64"),
         ];
         let changes: Vec<&Change> = changes.iter().collect();
-        let shown = digest(&changes, "https://example.org/1");
+        let shown = digest(&changes, "https://example.org/1", Language::English);
         assert!(shown.contains(
             "**New versions**\nFedora 44: [x86_64](<https://example.org/f%20x86_64.iso>), [aarch64]"
         ));
@@ -150,8 +162,8 @@ mod tests {
             .map(|n| change(ChangeKind::Version, &format!("System {n}"), "x86_64"))
             .collect();
         let changes: Vec<&Change> = changes.iter().collect();
-        let shown = short(&changes, "https://example.org/1", 0);
-        assert!(shown.len() < 1900 && shown.contains(" more on the page of this publication."));
+        let shown = short(&changes, "https://example.org/1", 0, Language::French);
+        assert!(shown.len() < 1900 && shown.contains(" autres sur la page de cette publication."));
         assert!(shown.ends_with("<https://example.org/1>"));
     }
 }

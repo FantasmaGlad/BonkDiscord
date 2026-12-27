@@ -21,6 +21,8 @@ pub(crate) struct Term {
     pub(crate) id: String,
     #[serde(rename = "en")]
     pub(crate) name: String,
+    #[serde(default, rename = "fr")]
+    pub(crate) french: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -105,6 +107,12 @@ impl Catalog {
     #[must_use]
     pub fn find(&self, id: &str) -> Option<&Image> {
         self.images().iter().find(|image| image.id == id)
+    }
+
+    #[must_use]
+    pub fn has(&self, family: &str, arch: &str) -> bool {
+        let mut images = self.images().iter();
+        images.any(|image| image.family == family && image.arch == arch)
     }
 
     #[must_use]

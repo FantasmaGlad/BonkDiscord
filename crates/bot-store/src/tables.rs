@@ -13,7 +13,10 @@ use crate::{Post, Recorded, State, TopicId};
 pub(crate) const KEPT_PUBLICATIONS: u64 = 24 * 400;
 pub(crate) const KEPT_INCIDENTS: u64 = 24 * 400;
 pub(crate) const TIDIED: &str = "tidied";
-const FORGET_TOLD: &str = "DELETE FROM told WHERE member NOT IN (SELECT member FROM follows)";
+const FORGET: [&str; 2] = [
+    "DELETE FROM told WHERE member NOT IN (SELECT member FROM follows)",
+    "DELETE FROM speech WHERE member NOT IN (SELECT member FROM follows)",
+];
 pub(crate) const SCHEMA: &str = include_str!("schema.sql");
 
 pub(crate) enum Write {
@@ -43,6 +46,7 @@ pub(crate) enum FollowWrite {
     Start(Follow),
     Stop { member: u64, system: Option<String> },
     Told { member: u64, sequence: u64 },
+    Speak { member: u64, language: String },
 }
 
 pub(crate) fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> {
@@ -62,7 +66,9 @@ pub(crate) fn prune(connection: &Connection, hour: u64) -> rusqlite::Result<()> 
         "DELETE FROM announced WHERE release GLOB 'catalog [0-9]*' AND CAST(substr(release, 9) AS INTEGER) < ?1",
         [oldest],
     )?;
-    connection.execute(FORGET_TOLD, [])?;
+    for forget in FORGET {
+        connection.execute(forget, [])?;
+    }
     Ok(())
 }
 
@@ -95,7 +101,8 @@ pub(crate) fn load(connection: &Connection, hour: u64) -> rusqlite::Result<State
         announced: announced(connection)?,
         publications,
         follows,
-        told: told(connection)?,
+        told: pairs(connection, "SELECT member, sequence FROM told")?,
+        speech: pairs(connection, "SELECT member, language FROM speech")?,
         health: health(connection, hour)?,
         tidied: mark(connection, TIDIED)?,
     })
@@ -150,9 +157,12 @@ fn announced(connection: &Connection) -> rusqlite::Result<HashSet<String>> {
         .collect()
 }
 
-fn told(connection: &Connection) -> rusqlite::Result<HashMap<u64, u64>> {
+fn pairs<T: rusqlite::types::FromSql>(
+    connection: &Connection,
+    sql: &str,
+) -> rusqlite::Result<HashMap<u64, T>> {
     connection
-        .prepare("SELECT member, sequence FROM told")?
+        .prepare(sql)?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect()
 }
@@ -313,8 +323,16 @@ fn follow(to: &Transaction<'_>, write: &FollowWrite) -> Applied {
                 "DELETE FROM follows WHERE member = ?1 AND (?2 IS NULL OR system = ?2)",
                 params![member, system],
             )?;
-            run(to, FORGET_TOLD, params![])
+            FORGET
+                .iter()
+                .try_for_each(|forget| run(to, forget, params![]))
         }
+        FollowWrite::Speak { member, language } => run(
+            to,
+            "INSERT INTO speech SELECT ?1, ?2 WHERE ?1 IN (SELECT member FROM follows)
+                ON CONFLICT DO UPDATE SET language = excluded.language",
+            params![member, language],
+        ),
         FollowWrite::Told { member, sequence } => run(
             to,
             "INSERT INTO told SELECT ?1, ?2 WHERE ?1 IN (SELECT member FROM follows)
