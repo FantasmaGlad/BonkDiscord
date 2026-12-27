@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bot_catalog::{Change, Filter, Publication};
 use bot_core::moment;
+use bot_github::Release;
 use bot_store::{Due, Subscription};
 use bot_text::Language;
 use serde_json::json;
@@ -30,6 +31,7 @@ const MAX_REFUSALS: u64 = 3;
 const LONGEST_WAIT: u64 = 3600;
 const FILE: &str = "SHA256SUMS.txt";
 const LIMIT: usize = 1990;
+const EXAMPLES: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Topic {
@@ -163,7 +165,7 @@ impl Bot {
                 let release = self.knowledge.release();
                 let release = release.filter(|release| release.tag_name == about)?;
                 Some(Message {
-                    text: format!("{}\n<{}>", announce::describe(&release), release.html_url),
+                    text: release_text(&release),
                     file: None,
                     notifies: true,
                 })
@@ -250,7 +252,7 @@ impl Bot {
         };
         let role = own.role.filter(|_| message.notifies);
         match self
-            .send(own.channel, &message, role, nonce(event, own.id))
+            .send(own.channel, &message, role, once(event, own.id))
             .await
         {
             Ok(()) => {
@@ -297,7 +299,7 @@ impl Bot {
         channel: u64,
         message: &Message,
         role: Option<u64>,
-        nonce: u64,
+        once: u64,
     ) -> Result<(), twilight_http::Error> {
         let mut content = text::cut(&message.text, LIMIT - 30);
         if let Some(role) = role {
@@ -314,7 +316,7 @@ impl Bot {
             .collect();
         let body = json!({"content": content, "flags": 4, "attachments": listed,
             "allowed_mentions": {"parse": [], "roles": roles},
-            "nonce": nonce.to_string(), "enforce_nonce": true});
+            "nonce": once.to_string(), "enforce_nonce": true});
         let body = body.to_string();
         let Some(channel) = Id::new_checked(channel) else {
             return Ok(());
@@ -329,32 +331,42 @@ impl Bot {
         member: u64,
         language: Language,
     ) -> Message {
-        let event = match Topic::named(&subscription.topic) {
+        let shown = match Topic::named(&subscription.topic) {
             Some(Topic::Catalog) => {
-                let filters = Filter::decode(&subscription.filter);
-                let history = self.knowledge.history();
-                let mut latest = history.iter().rev();
-                let latest = latest.find(|known| !concerned(known, &filters).is_empty());
-                latest.map(|known| format!("catalog {}", known.sequence))
+                let catalog = self.knowledge.catalog();
+                let changes = catalog.example(&Filter::decode(&subscription.filter), EXAMPLES);
+                let changes: Vec<&Change> = changes.iter().collect();
+                let page = format!("{}/catalog", self.settings.site);
+                Some(digest::short(&changes, &page, catalog.sequence(), language))
             }
             Some(Topic::Release) => {
                 let release = self.knowledge.release();
-                release.map(|release| format!("release {}", release.tag_name))
+                release.map(|release| release_text(&release))
             }
-            _ => None,
+            _ => {
+                let start = moment::stamp(moment::now());
+                let part = language.text("incident.simulation");
+                let page = format!("{}/incidents", self.settings.site);
+                let values: [(&str, &dyn std::fmt::Display); 3] =
+                    [("part", &part), ("start", &start), ("page", &page)];
+                Some(language.fill("incident.open", &values))
+            }
         };
-        let shown = event.and_then(|event| self.compose(&event, subscription, language));
         let intro = language.fill("draft.sample", &[("member", &member)]);
-        let body = shown.map_or_else(|| language.text("draft.nothing").to_owned(), |m| m.text);
+        let body = shown.unwrap_or_else(|| language.text("release.missing").to_owned());
         Message {
-            text: format!("{intro}\n{body}"),
+            text: format!("{intro}\n\n{body}"),
             file: None,
             notifies: false,
         }
     }
 }
 
-fn nonce(event: &str, subscription: u64) -> u64 {
+fn release_text(release: &Release) -> String {
+    format!("{}\n<{}>", announce::describe(release), release.html_url)
+}
+
+fn once(event: &str, subscription: u64) -> u64 {
     let mut hasher = DefaultHasher::new();
     (event, subscription).hash(&mut hasher);
     hasher.finish()

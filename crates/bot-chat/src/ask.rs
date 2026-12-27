@@ -19,7 +19,6 @@ pub(crate) struct Ask {
     pub(crate) language: Language,
     pub(crate) member: u64,
     pub(crate) server: Option<u64>,
-    pub(crate) server_language: Language,
     pub(crate) manages: bool,
 }
 
@@ -37,7 +36,6 @@ impl Ask {
             language: Language::of(interaction.locale.as_deref()),
             member: interaction.author_id().map_or(0, |id| id.get()),
             server: interaction.guild_id.map(Id::get),
-            server_language: Language::of(interaction.guild_locale.as_deref()),
             manages: manages(interaction),
         }
     }

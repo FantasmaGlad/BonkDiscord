@@ -102,7 +102,6 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
             .map_or_else(Language::default, |server| bot.language_of(server.get())),
         member: author,
         server: message.guild_id.map(Id::get),
-        server_language: Language::default(),
         manages: false,
     };
     let reply = if request.is_empty() {

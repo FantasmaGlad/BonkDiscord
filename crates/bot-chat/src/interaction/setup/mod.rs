@@ -5,6 +5,7 @@ mod draft;
 mod rights;
 mod screens;
 
+use bot_catalog::Filter;
 use bot_core::moment;
 use bot_store::Subscription;
 use bot_text::Language;
@@ -26,7 +27,7 @@ pub(super) fn language(ask: &Ask) -> Language {
     let server = ask.server.unwrap_or_default();
     let known = ask.bot.store.server_language(server);
     let known = known.as_deref().and_then(Language::named);
-    known.unwrap_or(ask.server_language)
+    known.unwrap_or(ask.language)
 }
 
 pub(super) fn open(ask: &Ask) -> Reply {
@@ -147,13 +148,14 @@ async fn edit(ask: &Ask, mut draft: Subscription, action: &str, value: Option<&s
         "role" => draft.role = id,
         "typed" => {
             let catalog = ask.bot.knowledge.catalog();
-            match catalog.filters(value.unwrap_or_default()) {
-                Ok(filters) => draft.filter = bot_catalog::Filter::encode(&filters),
-                Err(unknown) => {
-                    let names = crate::text::plain(&unknown.join(", "));
-                    let notice = ask.fill("draft.unknown", &[("names", &names)]);
-                    return screens::draft(ask, &draft, Some(&notice));
-                }
+            let (filters, unknown) = catalog.filters(value.unwrap_or_default());
+            draft.filter = Filter::encode(&filters);
+            if !unknown.is_empty() {
+                let names = crate::text::plain(&unknown.join(", "));
+                let notice = ask.fill("draft.unknown", &[("names", &names)]);
+                let reply = screens::draft(ask, &draft, Some(&notice));
+                ask.bot.drafts.keep(ask, draft);
+                return reply;
             }
         }
         "save" => return save(ask, draft).await,
@@ -220,8 +222,8 @@ async fn try_out(ask: &Ask, draft: &Subscription) -> Reply {
     }
     let bot = &ask.bot;
     let sample = bot.sample(draft, ask.member, language(ask));
-    let nonce = moment::now();
-    let notice = match bot.send(draft.channel, &sample, None, nonce).await {
+    let once = moment::now();
+    let notice = match bot.send(draft.channel, &sample, None, once).await {
         Ok(()) => {
             let channel = screens::channel(draft.channel);
             ask.fill("draft.tried", &[("channel", &channel)])

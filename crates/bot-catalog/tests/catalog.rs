@@ -364,12 +364,18 @@ fn a_typed_list_of_systems_becomes_filters() -> Outcome {
         image("debian", "13", "aarch64", 'b'),
         image("debian", "13", "x86_64", 'c'),
     ])?;
-    let read = |typed: &str| known.filters(typed).map(|found| Filter::encode(&found));
+    let read = |typed: &str| {
+        let (found, unknown) = known.filters(typed);
+        (Filter::encode(&found), unknown.join("|"))
+    };
+    let of = |found: &str, unknown: &str| (found.to_owned(), unknown.to_owned());
     let kept = read("GLF OS, debian ARM64\namd64; Debian, debian");
-    assert_eq!(kept.as_deref(), Ok("glf-os,debian/aarch64,*/x86_64,debian"));
-    assert_eq!(read("  ").as_deref(), Ok(""));
-    assert_eq!(read("debian, plan 9"), Err(vec!["plan 9".to_owned()]));
-    assert_eq!(read("glf os arm64"), Err(vec!["glf os arm64".to_owned()]));
+    assert_eq!(kept, of("glf-os,debian/aarch64,*/x86_64,debian", ""));
+    assert_eq!(read("  "), of("", ""));
+    assert_eq!(read("debian, plan 9"), of("debian", "plan 9"));
+    assert_eq!(read("glf os arm64"), of("", "glf os arm64"));
+    let example = known.example(&Filter::decode("debian/aarch64"), 3);
+    assert_eq!(example.len(), 1);
     let filters = Filter::decode("glf-os,debian/aarch64,*/x86_64");
     assert_eq!(Filter::encode(&filters), "glf-os,debian/aarch64,*/x86_64");
     let new = catalog(&[image("debian", "14", "aarch64", 'd')])?;

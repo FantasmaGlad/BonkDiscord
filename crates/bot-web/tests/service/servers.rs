@@ -18,7 +18,7 @@ const MANAGER: &str = "32";
 
 fn at(server: &str, mut asked: Value, language: &str) -> Value {
     asked["guild_id"] = json!(server);
-    asked["guild_locale"] = json!(language);
+    asked["guild_locale"] = json!("en-US");
     asked["locale"] = json!(language);
     asked
 }
@@ -65,7 +65,10 @@ async fn a_server_is_set_up_from_an_empty_screen_to_its_first_announcement() -> 
     );
     let wrong = write(&service, "fedora, plan 9").await?;
     assert_eq!(wrong["type"], 7);
-    assert!(text(&wrong).contains("plan 9") && text(&wrong).contains("tous les systèmes"));
+    assert!(
+        text(&wrong).contains("laissé de côté : plan 9")
+            && text(&wrong).contains("Systèmes : Fedora")
+    );
     let right = write(&service, "Fedora x64").await?;
     assert!(text(&right).contains("Systèmes : Fedora x86_64"), "{right}");
     let closed = press(&service, "setup:channel", &["61"]).await?;

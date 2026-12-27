@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use std::cmp::Reverse;
 use std::fmt;
 
 use crate::catalog::Catalog;
-use crate::change::Change;
+use crate::change::{Change, ChangeKind};
+use crate::image::Image;
 use crate::query::Field;
 
 const ANY: &str = "*";
@@ -73,7 +75,8 @@ fn squeezed(text: &str) -> String {
 }
 
 impl Catalog {
-    pub fn filters(&self, typed: &str) -> Result<Vec<Filter>, Vec<String>> {
+    #[must_use]
+    pub fn filters(&self, typed: &str) -> (Vec<Filter>, Vec<String>) {
         let parts = typed.split([',', ';', '\n']).map(str::trim);
         let parts = parts.filter(|part| !part.is_empty());
         let (mut found, mut unknown) = (Vec::new(), Vec::new());
@@ -84,11 +87,20 @@ impl Catalog {
                 None => unknown.push(part.to_owned()),
             }
         }
-        if unknown.is_empty() {
-            Ok(found)
-        } else {
-            Err(unknown)
-        }
+        (found, unknown)
+    }
+
+    #[must_use]
+    pub fn example(&self, filters: &[Filter], limit: usize) -> Vec<Change> {
+        let newest = |image: &&Image| Reverse(image.released.clone());
+        let mut images: Vec<&Image> = self.images().iter().filter(|i| i.is_supported()).collect();
+        images.sort_by_key(newest);
+        let changes = images
+            .into_iter()
+            .map(|i| Change::of_image(ChangeKind::Version, i));
+        let wanted =
+            changes.filter(|c| filters.is_empty() || filters.iter().any(|f| f.concerns(c)));
+        wanted.take(limit).collect()
     }
 
     fn filter(&self, part: &str) -> Option<Filter> {

@@ -99,7 +99,7 @@ fn hash(image: &Image) -> Option<String> {
 }
 
 impl Change {
-    fn of_image(kind: ChangeKind, image: &Image) -> Self {
+    pub(crate) fn of_image(kind: ChangeKind, image: &Image) -> Self {
         let download = image.download.as_ref();
         Self {
             kind,
