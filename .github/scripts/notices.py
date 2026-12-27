@@ -3,13 +3,14 @@
 # SPDX-FileCopyrightText: 2026 FantasmaGlad
 """Write the notices of the third-party crates the package holds, and fail when one has no license text."""
 import json
+import platform
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGET = "x86_64-unknown-linux-gnu"
+TARGET = f"{platform.machine()}-unknown-linux-gnu"
 PACKAGES = ("bonk-discord", "bot-runner")
 NAMES = re.compile(r"(licen[cs]e|copying|notice|copyright)", re.I)
 FALLBACK = ROOT / ".github/notices"
