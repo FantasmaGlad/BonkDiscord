@@ -82,6 +82,9 @@ async fn follow_github(bot: Arc<Bot>) {
 
 async fn watch_health(bot: Arc<Bot>) {
     bot.resume_health(moment::now() / 60);
+    if !bot.connects_within(MINUTE).await {
+        tracing::warn!("Discord does not answer yet");
+    }
     let mut ticks = tokio::time::interval(MINUTE);
     let mut tick = 0_u64;
     loop {
