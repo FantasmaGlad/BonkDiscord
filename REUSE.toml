@@ -1,0 +1,35 @@
+version = 1
+
+[[annotations]]
+path = [
+    ".cargo/deny.toml",
+    ".gitattributes",
+    ".github/bonk.json",
+    ".github/bonk-release-key.asc",
+    ".github/notices/*/crates",
+    ".github/pip/*.txt",
+    ".gitignore",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "clippy.toml",
+    "crates/*/Cargo.toml",
+    "crates/bot-web/pages/*.html",
+    "data/**",
+    "deploy/config.example.toml",
+    "docs/CONTRIBUTING.md",
+    "docs/DEPLOYMENT.md",
+    "docs/SECURITY.md",
+    "docs/bonk.png",
+    "docs/security/*.asc",
+    "fuzz/.gitignore",
+    "fuzz/Cargo.*",
+    "rust-toolchain.toml",
+]
+SPDX-FileCopyrightText = "2026 FantasmaGlad"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "docs/CODE_OF_CONDUCT.md"
+SPDX-FileCopyrightText = "The authors of the Contributor Covenant"
+SPDX-License-Identifier = "CC-BY-4.0"

@@ -1,0 +1,39 @@
+title = "FreeBSD desktop"
+summary = "UFS system disk and USB drive"
+
+[[facts.geoms]]
+class = "DISK"
+name = "ada0"
+providers = [
+    { name = "ada0", size_bytes = 500107862016, sector_size = 512, ident = "S62ANJ0R", descr = "Samsung SSD 870 EVO 500GB" },
+]
+
+[[facts.geoms]]
+class = "PART"
+name = "ada0"
+consumes = ["ada0"]
+providers = [
+    { name = "ada0p1", size_bytes = 272629760, sector_size = 512, kind = "efi" },
+    { name = "ada0p2", size_bytes = 490000000000, sector_size = 512, kind = "freebsd-ufs" },
+]
+
+[[facts.geoms]]
+class = "DISK"
+name = "da0"
+providers = [
+    { name = "da0", size_bytes = 30752636928, sector_size = 512, ident = "4C530001", descr = "SanDisk Ultra" },
+]
+
+[[facts.attachments]]
+device = "da0"
+controller = "umass-sim0"
+
+[[facts.mounts]]
+from = "/dev/ada0p2"
+on = "/"
+fs = "ufs"
+
+[[facts.mounts]]
+from = "/dev/ada0p1"
+on = "/boot/efi"
+fs = "msdosfs"

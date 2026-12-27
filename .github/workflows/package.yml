@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+name: package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_NET_RETRY: "10"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  package:
+    name: Debian package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the repository's Rust toolchain
+        run: rustup toolchain install
+      - name: System packages
+        run: .github/scripts/system.sh
+      - name: Install cargo-deb
+        run: cargo install --locked --version 3.8.0 cargo-deb
+      - name: Build
+        run: .github/scripts/package.sh dist
+      - name: Rehearse what is packaged
+        run: .github/scripts/package-test.sh dist/*.deb
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 3

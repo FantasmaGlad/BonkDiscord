@@ -1,0 +1,15 @@
+[package]
+name = "bot-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
+tracing = "0.1.45"

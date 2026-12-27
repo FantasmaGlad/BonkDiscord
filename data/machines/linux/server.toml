@@ -1,0 +1,51 @@
+title = "Linux server"
+summary = "SATA system disk, internal data disk, LVM volumes and USB drive"
+
+[[facts.linux_disks]]
+name = "sda"
+attached = "devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0"
+size_bytes = 480103981056
+vendor = "ATA"
+model = "Samsung SSD 870"
+id = "ata-Samsung_SSD_870_EVO_500GB_S62ANJ0R"
+serial = "S62ANJ0R"
+
+[[facts.linux_disks.partitions]]
+name = "sda1"
+size_bytes = 480102932480
+fs = "ext4"
+mount = "/"
+
+[[facts.linux_disks]]
+name = "sdb"
+attached = "devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0"
+size_bytes = 4000787030016
+vendor = "ATA"
+model = "WDC WD40EFRX"
+id = "ata-WDC_WD40EFRX-68N32N0_WD-WCC7K1"
+serial = "WD-WCC7K1"
+
+[[facts.linux_disks.partitions]]
+name = "sdb1"
+size_bytes = 4000785981440
+fs = "LVM2_member"
+holders = ["dm-0"]
+
+[[facts.linux_disks]]
+name = "sdc"
+attached = "devices/pci0000:00/0000:00:17.0/ata3/host2/target2:0:0/2:0:0:0"
+size_bytes = 2000398934016
+vendor = "ATA"
+model = "ST2000DM008"
+id = "ata-ST2000DM008-2FR102_ZFL7K2"
+serial = "ZFL7K2"
+
+[[facts.linux_disks]]
+name = "sdd"
+attached = "devices/pci0000:00/0000:00:14.0/usb1/1-3/1-3:1.0/host3/target3:0:0/3:0:0:0"
+size_bytes = 15502147584
+vendor = "Kingston"
+model = "DataTraveler 3.0"
+id = "usb-Kingston_DataTraveler_3.0_E0D55EA5-0:0"
+serial = "E0D55EA5"
+removable = true

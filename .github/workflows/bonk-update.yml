@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+name: bonk-update
+
+on:
+  schedule:
+    - cron: "11 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: follow the latest release of Bonk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the signed hash of the latest release
+        id: latest
+        run: .github/scripts/bonk-latest.sh
+      - name: Open a pull request
+        if: steps.latest.outputs.version
+        env:
+          VERSION: ${{ steps.latest.outputs.version }}
+        run: .github/scripts/bonk-pull-request.sh "$VERSION"

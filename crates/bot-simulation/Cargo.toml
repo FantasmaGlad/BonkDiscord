@@ -1,0 +1,22 @@
+[package]
+name = "bot-simulation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bot-runner.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1", features = ["process", "io-util", "time", "sync", "rt"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

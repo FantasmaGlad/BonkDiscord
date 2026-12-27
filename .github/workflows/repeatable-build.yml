@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+name: repeatable build
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  pull_request:
+    paths:
+      - ".github/workflows/repeatable-build.yml"
+      - ".github/scripts/package.sh"
+      - "rust-toolchain.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_NET_RETRY: "10"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  repeat:
+    name: two builds, one hash
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the repository's Rust toolchain
+        run: rustup toolchain install
+      - name: Install cargo-deb
+        run: cargo install --locked --version 3.8.0 cargo-deb
+      - name: Build twice from a clean tree and compare
+        run: |
+          for pass in first second; do
+            cargo clean
+            .github/scripts/package.sh "$RUNNER_TEMP/$pass"
+          done
+          sha256sum "$RUNNER_TEMP"/{first,second}/*.deb | tee -a "$GITHUB_STEP_SUMMARY"
+          diff -r "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"

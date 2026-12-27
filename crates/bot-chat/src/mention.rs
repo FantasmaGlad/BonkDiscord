@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use std::sync::Arc;
+
+use tokio::sync::watch;
+use twilight_gateway::{
+    CloseFrame, Config, ConfigBuilder, Event, EventTypeFlags, Intents, Shard, ShardId, StreamExt,
+};
+use twilight_model::channel::Message;
+use twilight_model::channel::message::AllowedMentions;
+use twilight_model::gateway::payload::outgoing::update_presence::UpdatePresencePayload;
+use twilight_model::gateway::presence::{Activity, ActivityType, MinimalActivity, Status};
+
+use crate::bot::{Bot, hour_now};
+use crate::interaction::run::run;
+use crate::reply::{Reply, flags};
+
+const EMPTY: &str = "A command is expected, such as `@Bonk list --all`. `/help` shows the rest.";
+
+pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool>) {
+    let mut shard = Shard::with_config(ShardId::ONE, configure(token));
+    let wanted = EventTypeFlags::MESSAGE_CREATE | EventTypeFlags::READY | EventTypeFlags::RESUMED;
+    loop {
+        let event = tokio::select! {
+            event = shard.next_event(wanted) => event,
+            _ = stop.changed() => break,
+        };
+        match event {
+            Some(Ok(Event::MessageCreate(message))) => {
+                let bot = Arc::clone(&bot);
+                tokio::spawn(async move { answer(&bot, &message).await });
+            }
+            Some(Ok(Event::Ready(_) | Event::Resumed)) => {
+                tracing::info!("gateway ready");
+                bot.set_connected(true);
+            }
+            Some(Ok(_)) => bot.set_connected(false),
+            Some(Err(error)) => tracing::warn!(%error, "gateway"),
+            None => {
+                bot.set_connected(false);
+                tracing::error!("the gateway is closed for good");
+                bot.log("The gateway is closed: mentions are not answered.")
+                    .await;
+                return;
+            }
+        }
+    }
+    shard.close(CloseFrame::NORMAL);
+    while let Some(event) = shard.next_event(EventTypeFlags::empty()).await {
+        if event.is_err() {
+            break;
+        }
+    }
+}
+
+fn configure(token: String) -> Config {
+    let activity = MinimalActivity {
+        kind: ActivityType::Listening,
+        name: "/help".to_owned(),
+        url: None,
+    };
+    let builder = ConfigBuilder::new(token, Intents::GUILD_MESSAGES);
+    match UpdatePresencePayload::new([Activity::from(activity)], false, None, Status::Online) {
+        Ok(presence) => builder.presence(presence).build(),
+        Err(error) => {
+            tracing::error!(%error, "presence");
+            builder.build()
+        }
+    }
+}
+
+async fn answer(bot: &Bot, message: &Message) {
+    let Some(request) = request(bot, message) else {
+        return;
+    };
+    let reply = if request.is_empty() {
+        Reply::public(EMPTY)
+    } else {
+        let (machine, script) = split_machine(bot, request);
+        run(bot, message.author.id.get(), machine, script).await
+    };
+    bot.store.count("run", hour_now());
+    let files: Vec<_> = reply.file.iter().cloned().collect();
+    let sent = bot
+        .http
+        .create_message(message.channel_id)
+        .reply(message.id)
+        .fail_if_not_exists(false)
+        .content(&reply.content())
+        .components(&reply.components())
+        .attachments(&files)
+        .flags(flags(false))
+        .allowed_mentions(Some(&AllowedMentions::default()))
+        .await;
+    if let Err(error) = sent {
+        tracing::warn!(%error, "a mention is not answered");
+    }
+}
+
+fn request<'a>(bot: &Bot, message: &'a Message) -> Option<&'a str> {
+    if message.author.bot || message.guild_id != Some(bot.settings.guild) {
+        return None;
+    }
+    let id = bot.settings.application;
+    let content = message.content.trim_start();
+    content
+        .strip_prefix(&format!("<@{id}>"))
+        .or_else(|| content.strip_prefix(&format!("<@!{id}>")))
+        .map(str::trim)
+}
+
+fn split_machine<'a>(bot: &Bot, request: &'a str) -> (Option<&'a str>, &'a str) {
+    let (first, rest) = request
+        .split_once(char::is_whitespace)
+        .unwrap_or((request, ""));
+    if bot.simulator.machines().find(first).is_some() {
+        (Some(first), rest)
+    } else {
+        (None, request)
+    }
+}

@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use std::fmt;
+use std::sync::Arc;
+use std::time::Instant;
+
+use bot_runner::Step;
+use tokio::sync::Semaphore;
+
+use crate::cache::Cache;
+use crate::machine::{Machine, Machines};
+use crate::sandbox::{Sandbox, SandboxError};
+use crate::script::Script;
+
+#[derive(Debug, Clone, Copy)]
+pub struct Capacity {
+    pub parallel: usize,
+    pub waiting: usize,
+    pub cached: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    pub steps: Vec<(String, Step)>,
+    pub timed_out: bool,
+}
+
+#[derive(Debug)]
+pub enum SimulatorError {
+    Busy,
+    UnknownMachine(String),
+    TimedOut(Box<Outcome>),
+    Sandbox(SandboxError),
+}
+
+impl fmt::Display for SimulatorError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Busy => write!(f, "too many simulations are waiting"),
+            Self::UnknownMachine(id) => write!(f, "unknown machine: {id}"),
+            Self::TimedOut(_) => write!(f, "the time limit is reached"),
+            Self::Sandbox(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for SimulatorError {}
+
+type Key = (Option<String>, Script);
+
+pub struct Simulator {
+    machines: Machines,
+    sandbox: Sandbox,
+    slots: Semaphore,
+    queue: Semaphore,
+    cache: Cache<Key, Arc<Outcome>>,
+}
+
+impl Simulator {
+    #[must_use]
+    pub fn new(machines: Machines, sandbox: Sandbox, capacity: Capacity) -> Self {
+        Self {
+            machines,
+            sandbox,
+            slots: Semaphore::new(capacity.parallel),
+            queue: Semaphore::new(capacity.parallel + capacity.waiting),
+            cache: Cache::new(capacity.cached),
+        }
+    }
+
+    #[must_use]
+    pub fn machines(&self) -> &Machines {
+        &self.machines
+    }
+
+    #[must_use]
+    pub fn sandbox(&self) -> &Sandbox {
+        &self.sandbox
+    }
+
+    #[must_use]
+    pub fn is_cached(&self, machine: Option<&str>, script: &Script) -> bool {
+        self.cache
+            .ready(&(machine.map(str::to_owned), script.clone()))
+            .is_some()
+    }
+
+    pub async fn run(
+        &self,
+        machine: Option<&str>,
+        script: &Script,
+    ) -> Result<Arc<Outcome>, SimulatorError> {
+        let machine = machine
+            .map(|id| {
+                self.machines
+                    .find(id)
+                    .ok_or_else(|| SimulatorError::UnknownMachine(id.to_owned()))
+            })
+            .transpose()?;
+        let key = (machine.map(|m| m.id.clone()), script.clone());
+        let cell = self.cache.cell(&key);
+        cell.get_or_try_init(|| self.execute(machine, script))
+            .await
+            .cloned()
+    }
+
+    async fn execute(
+        &self,
+        machine: Option<&Machine>,
+        script: &Script,
+    ) -> Result<Arc<Outcome>, SimulatorError> {
+        let _waiting = self.queue.try_acquire().map_err(|_| SimulatorError::Busy)?;
+        let _slot = self
+            .slots
+            .acquire()
+            .await
+            .map_err(|_| SimulatorError::Busy)?;
+        let started = Instant::now();
+        let run = self
+            .sandbox
+            .run(machine, script.lines())
+            .await
+            .map_err(SimulatorError::Sandbox)?;
+        tracing::debug!(
+            command = script.first_command(),
+            millis = started.elapsed().as_millis(),
+            "simulation done"
+        );
+        let shown = script.lines().iter().map(|line| Script::shown(line));
+        let outcome = Outcome {
+            steps: shown.zip(run.steps).collect(),
+            timed_out: run.timed_out,
+        };
+        if outcome.timed_out {
+            return Err(SimulatorError::TimedOut(Box::new(outcome)));
+        }
+        Ok(Arc::new(outcome))
+    }
+}

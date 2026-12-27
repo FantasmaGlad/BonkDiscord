@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://security.bonk-os.app
+    about: Privately, never in a public issue.

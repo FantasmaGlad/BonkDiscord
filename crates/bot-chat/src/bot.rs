@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use bot_github::Release;
+use bot_knowledge::{Catalog, Codes, Install, Reference};
+use bot_simulation::Simulator;
+use bot_store::Store;
+use twilight_http::Client;
+use twilight_model::channel::message::{AllowedMentions, MessageFlags};
+use twilight_model::id::Id;
+use twilight_model::id::marker::ChannelMarker;
+
+use crate::limiter::Limiter;
+use crate::reply::LIMIT;
+use crate::settings::Settings;
+use crate::text;
+
+pub struct Knowledge {
+    pub version: String,
+    pub codes: Codes,
+    pub reference: Reference,
+    pub install: Install,
+    catalog: RwLock<Arc<Catalog>>,
+    release: RwLock<Option<Arc<Release>>>,
+}
+
+impl Knowledge {
+    #[must_use]
+    pub fn new(version: String, codes: Codes, reference: Reference, install: Install) -> Self {
+        Self {
+            version,
+            codes,
+            reference,
+            install,
+            catalog: RwLock::default(),
+            release: RwLock::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn catalog(&self) -> Arc<Catalog> {
+        Arc::clone(&self.catalog.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn set_catalog(&self, catalog: Catalog) {
+        *self.catalog.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(catalog);
+    }
+
+    #[must_use]
+    pub fn release(&self) -> Option<Arc<Release>> {
+        self.release
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn set_release(&self, release: Release) {
+        *self.release.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(release));
+    }
+}
+
+pub struct Parts {
+    pub settings: Settings,
+    pub knowledge: Knowledge,
+    pub simulator: Simulator,
+    pub store: Store,
+    pub http: Client,
+}
+
+pub struct Bot {
+    pub settings: Settings,
+    pub knowledge: Knowledge,
+    pub simulator: Simulator,
+    pub store: Store,
+    pub(crate) http: Client,
+    pub(crate) github: bot_github::Client,
+    pub(crate) limiter: Limiter,
+    pub(crate) forum: tokio::sync::Mutex<()>,
+    connected: AtomicBool,
+}
+
+impl Bot {
+    #[must_use]
+    pub fn new(parts: Parts) -> Self {
+        Self {
+            github: bot_github::Client::new(&parts.settings.owner),
+            settings: parts.settings,
+            knowledge: parts.knowledge,
+            simulator: parts.simulator,
+            store: parts.store,
+            http: parts.http,
+            limiter: Limiter::default(),
+            forum: tokio::sync::Mutex::new(()),
+            connected: AtomicBool::new(false),
+        }
+    }
+
+    #[must_use]
+    pub fn is_connected(&self) -> bool {
+        self.connected.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_connected(&self, connected: bool) {
+        self.connected.store(connected, Ordering::Relaxed);
+    }
+
+    pub async fn register_commands(&self) -> Result<(), twilight_http::Error> {
+        let commands = crate::commands(
+            self.simulator.machines(),
+            &self.knowledge.install,
+            &self.settings.repositories,
+        );
+        self.http
+            .interaction(self.settings.application)
+            .set_guild_commands(self.settings.guild, &commands)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn log(&self, line: &str) {
+        tracing::info!(line, "bot log");
+        self.post(self.settings.channels.bot_log, line).await;
+    }
+
+    pub(crate) async fn post(&self, channel: Id<ChannelMarker>, line: &str) {
+        let sent = self
+            .http
+            .create_message(channel)
+            .content(&text::cut(line, LIMIT))
+            .flags(MessageFlags::SUPPRESS_EMBEDS)
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .await;
+        if let Err(error) = sent {
+            tracing::error!(%channel, %error, "a message is not sent");
+        }
+    }
+}
+
+#[must_use]
+pub fn hour_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() / 3600)
+}

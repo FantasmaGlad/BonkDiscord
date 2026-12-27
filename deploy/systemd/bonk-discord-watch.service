@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+[Unit]
+Description=Report when bonk-discord does not answer
+ConditionPathExists=/etc/credstore.encrypted/bonk-discord.alert-url
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/bonk-discord/watch
+TimeoutStartSec=50
+DynamicUser=yes
+StateDirectory=bonk-discord-watch
+LoadCredentialEncrypted=alert-url:/etc/credstore.encrypted/bonk-discord.alert-url
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+SystemCallFilter=@system-service

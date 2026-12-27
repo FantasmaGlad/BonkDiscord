@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use bot_github::{ClientError, Event, Kind, Topic, TopicKey};
+use bot_store::{Post, TopicId};
+use twilight_model::channel::message::{AllowedMentions, MessageFlags};
+use twilight_model::id::Id;
+use twilight_model::id::marker::{ChannelMarker, TagMarker};
+
+use crate::bot::Bot;
+use crate::text;
+
+const TITLE: usize = 100;
+const BODY: usize = 1500;
+const MAX_TAGS: usize = 5;
+
+type Sent<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+struct Tag {
+    id: Id<TagMarker>,
+    name: String,
+}
+
+fn id_of(key: &TopicKey) -> TopicId {
+    TopicId {
+        repository: key.repository.clone(),
+        number: key.number,
+    }
+}
+
+fn digest(topic: &Topic) -> i64 {
+    let mut hasher = DefaultHasher::new();
+    (&topic.title, &topic.body, &topic.labels).hash(&mut hasher);
+    i64::from_ne_bytes(hasher.finish().to_ne_bytes())
+}
+
+fn title(topic: &Topic) -> String {
+    let title = format!(
+        "{} {}: {}",
+        topic.key.repository, topic.key.number, topic.title
+    );
+    title.chars().take(TITLE).collect()
+}
+
+fn body(topic: &Topic) -> String {
+    let kind = match topic.kind {
+        Kind::Issue => "Issue",
+        Kind::PullRequest => "Pull request",
+    };
+    format!(
+        "{kind} by {}: <{}>\n\n{}",
+        topic.author,
+        topic.url,
+        text::cut(&topic.body, BODY)
+    )
+}
+
+fn tags_of(topic: &Topic, known: &[Tag]) -> Vec<Id<TagMarker>> {
+    let kind = match topic.kind {
+        Kind::Issue => "issue",
+        Kind::PullRequest => "pull request",
+    };
+    let wanted = std::iter::once(kind)
+        .chain(topic.labels.iter().map(String::as_str))
+        .chain([topic.key.repository.as_str()]);
+    let mut tags = Vec::new();
+    for name in wanted {
+        if let Some(tag) = known.iter().find(|tag| tag.name.eq_ignore_ascii_case(name))
+            && !tags.contains(&tag.id)
+        {
+            tags.push(tag.id);
+        }
+    }
+    tags.truncate(MAX_TAGS);
+    tags
+}
+
+impl Bot {
+    pub async fn github_event(&self, event: Event) {
+        match event {
+            Event::Ignored => {}
+            Event::Released {
+                repository,
+                release,
+            } => self.released(&repository, release).await,
+            Event::Topic(topic) => {
+                if !self.settings.repositories.contains(&topic.key.repository) {
+                    return;
+                }
+                if topic.merged {
+                    self.merged(&topic).await;
+                }
+                let _turn = self.forum.lock().await;
+                self.follow(&topic).await;
+            }
+        }
+    }
+
+    pub async fn sync_forum(&self) {
+        let _turn = self.forum.lock().await;
+        let mut open = HashSet::new();
+        for repository in &self.settings.repositories {
+            let topics = match self.github.open_topics(repository).await {
+                Ok(topics) => topics,
+                Err(error) => {
+                    tracing::warn!(%error, repository, "open topics are not read");
+                    return;
+                }
+            };
+            for topic in topics {
+                open.insert(id_of(&topic.key));
+                self.follow(&topic).await;
+            }
+        }
+        for (id, _) in self.store.posts() {
+            if !open.contains(&id) {
+                self.close_missing(&id).await;
+            }
+        }
+    }
+
+    async fn close_missing(&self, id: &TopicId) {
+        match self.github.topic(&id.repository, id.number).await {
+            Ok(topic) if topic.open => {}
+            Ok(topic) => self.follow(&topic).await,
+            Err(ClientError::NotFound) => self.store.forget_post(id),
+            Err(error) => tracing::warn!(%error, "a closed topic is not read"),
+        }
+    }
+
+    async fn follow(&self, topic: &Topic) {
+        let id = id_of(&topic.key);
+        let done = match (self.store.post(&id), topic.open) {
+            (None, false) => Ok(()),
+            (None, true) => self.open_post(&id, topic).await,
+            (Some(post), false) => self.close_post(&id, topic, post).await,
+            (Some(post), true) if post.digest == digest(topic) => Ok(()),
+            (Some(post), true) => self.update_post(&id, topic, post).await,
+        };
+        if let Err(error) = done {
+            tracing::warn!(%error, repository = id.repository, number = id.number, "a post is not updated");
+        }
+    }
+
+    async fn known_tags(&self) -> Sent<Vec<Tag>> {
+        let forum = self
+            .http
+            .channel(self.settings.channels.contribute)
+            .await?
+            .model()
+            .await?;
+        let tags = forum.available_tags.unwrap_or_default();
+        Ok(tags
+            .into_iter()
+            .map(|tag| Tag {
+                id: tag.id,
+                name: tag.name,
+            })
+            .collect())
+    }
+
+    async fn open_post(&self, id: &TopicId, topic: &Topic) -> Sent<()> {
+        let tags = tags_of(topic, &self.known_tags().await?);
+        let thread = self
+            .http
+            .create_forum_thread(self.settings.channels.contribute, &title(topic))
+            .applied_tags(&tags)
+            .message()
+            .content(&body(topic))
+            .flags(MessageFlags::SUPPRESS_EMBEDS)
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .await?
+            .model()
+            .await?;
+        let post = Post {
+            thread: thread.channel.id.get(),
+            digest: digest(topic),
+        };
+        self.store.save_post(id, post);
+        Ok(())
+    }
+
+    async fn update_post(&self, id: &TopicId, topic: &Topic, post: Post) -> Sent<()> {
+        let tags = tags_of(topic, &self.known_tags().await?);
+        let thread: Id<ChannelMarker> = Id::new(post.thread);
+        self.http
+            .update_thread(thread)
+            .archived(false)
+            .name(&title(topic))
+            .applied_tags(Some(&tags))
+            .await?;
+        self.http
+            .update_message(thread, thread.cast())
+            .content(Some(&body(topic)))
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .await?;
+        let digest = digest(topic);
+        self.store.save_post(id, Post { digest, ..post });
+        Ok(())
+    }
+
+    async fn close_post(&self, id: &TopicId, topic: &Topic, post: Post) -> Sent<()> {
+        let thread: Id<ChannelMarker> = Id::new(post.thread);
+        let end = match (topic.kind, topic.merged) {
+            (Kind::PullRequest, true) => "Merged on GitHub.",
+            _ => "Closed on GitHub.",
+        };
+        self.http.create_message(thread).content(end).await?;
+        self.http
+            .update_thread(thread)
+            .archived(true)
+            .locked(true)
+            .await?;
+        self.store.forget_post(id);
+        Ok(())
+    }
+}

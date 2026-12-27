@@ -1,0 +1,52 @@
+title = "Faulty drives"
+summary = "Drive too small, reader without a card, drive in use by the system"
+
+[[facts.linux_disks]]
+name = "nvme0n1"
+attached = "devices/pci0000:00/0000:00:06.0/0000:01:00.0/nvme/nvme0/nvme0n1"
+size_bytes = 256060514304
+model = "INTEL SSDPEKKW256G8"
+id = "nvme-INTEL_SSDPEKKW256G8_BTHH8142"
+serial = "BTHH8142"
+
+[[facts.linux_disks.partitions]]
+name = "nvme0n1p1"
+size_bytes = 256059465728
+fs = "btrfs"
+mount = "/"
+
+[[facts.linux_disks]]
+name = "sda"
+attached = "devices/pci0000:00/0000:00:14.0/usb1/1-1/1-1:1.0/host0/target0:0:0/0:0:0:0"
+size_bytes = 524288
+vendor = "Generic"
+model = "Flash Disk"
+id = "usb-Generic_Flash_Disk_TINY0001-0:0"
+serial = "TINY0001"
+removable = true
+
+[[facts.linux_disks]]
+name = "sdb"
+attached = "devices/pci0000:00/0000:00:14.0/usb1/1-2/1-2:1.0/host1/target1:0:0/1:0:0:0"
+size_bytes = 0
+vendor = "Generic-"
+model = "SD/MMC"
+id = "usb-Generic-_SD_MMC_EMPTY002-0:0"
+serial = "EMPTY002"
+removable = true
+
+[[facts.linux_disks]]
+name = "sdc"
+attached = "devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host2/target2:0:0/2:0:0:0"
+size_bytes = 1000204886016
+vendor = "Samsung"
+model = "Portable SSD T7"
+id = "usb-Samsung_Portable_SSD_T7_S6TJNS0R-0:0"
+serial = "S6TJNS0R"
+
+[[facts.linux_disks.partitions]]
+name = "sdc1"
+size_bytes = 1000203837440
+fs = "ext4"
+label = "backup"
+mount = "/srv/backup"

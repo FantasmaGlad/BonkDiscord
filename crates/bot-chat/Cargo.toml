@@ -1,0 +1,25 @@
+[package]
+name = "bot-chat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bot-github.workspace = true
+bot-knowledge.workspace = true
+bot-simulation.workspace = true
+bot-store.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+tracing = "0.1.45"
+twilight-gateway = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+twilight-http = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+twilight-model = "0.18"
+ureq = { version = "3", default-features = false, features = ["rustls"] }

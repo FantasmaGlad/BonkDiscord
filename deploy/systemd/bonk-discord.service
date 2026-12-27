@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+[Unit]
+Description=Discord bot of Bonk
+Documentation=https://discord.bonk-os.app
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/bonk-discord/config.toml
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/bonk-discord/bonk-discord serve
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+TimeoutStopSec=20
+WatchdogSec=60
+
+DynamicUser=yes
+StateDirectory=bonk-discord
+RuntimeDirectory=bonk-discord
+LoadCredentialEncrypted=discord-token:/etc/credstore.encrypted/bonk-discord.discord-token
+LoadCredentialEncrypted=github-webhook:/etc/credstore.encrypted/bonk-discord.github-webhook
+
+MemoryMax=3G
+MemorySwapMax=0
+TasksMax=512
+CPUWeight=80
+OOMPolicy=continue
+
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+PrivateDevices=yes
+PrivateTmp=yes
+InaccessiblePaths=-/media -/mnt -/srv
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=user mnt pid ipc uts net cgroup
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @mount sethostname
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

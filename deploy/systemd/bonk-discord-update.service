@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+[Unit]
+Description=Install the latest signed release of bonk-discord
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/credstore.encrypted/bonk-discord.github-token
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/bonk-discord/update
+TimeoutStartSec=15min
+CacheDirectory=bonk-discord-update
+StateDirectory=bonk-discord-update
+LoadCredentialEncrypted=github-token:/etc/credstore.encrypted/bonk-discord.github-token
+LoadCredentialEncrypted=alert-url:/etc/credstore.encrypted/bonk-discord.alert-url
+PrivateTmp=yes
+ProtectHome=yes

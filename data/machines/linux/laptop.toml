@@ -1,0 +1,54 @@
+title = "Linux laptop"
+summary = "NVMe system disk, USB drive and SD card"
+
+[[facts.linux_disks]]
+name = "nvme0n1"
+attached = "devices/pci0000:00/0000:00:06.0/0000:01:00.0/nvme/nvme0/nvme0n1"
+size_bytes = 512110190592
+model = "KBG50ZNV512G KIOXIA"
+id = "nvme-KBG50ZNV512G_KIOXIA_72UPE0A1"
+serial = "72UPE0A1"
+
+[[facts.linux_disks.partitions]]
+name = "nvme0n1p1"
+size_bytes = 629145600
+fs = "vfat"
+table_type = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+mount = "/boot/efi"
+
+[[facts.linux_disks.partitions]]
+name = "nvme0n1p2"
+size_bytes = 502511173632
+fs = "ext4"
+mount = "/"
+
+[[facts.linux_disks.partitions]]
+name = "nvme0n1p3"
+size_bytes = 8589934592
+fs = "swap"
+
+[[facts.linux_disks]]
+name = "sda"
+attached = "devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host0/target0:0:0/0:0:0:0"
+size_bytes = 30752636928
+vendor = "SanDisk"
+model = "Ultra"
+id = "usb-SanDisk_Ultra_4C530001-0:0"
+serial = "4C530001"
+removable = true
+
+[[facts.linux_disks.partitions]]
+name = "sda1"
+size_bytes = 30751588352
+fs = "vfat"
+label = "USBKEY"
+mount = "/media/alice/USBKEY"
+
+[[facts.linux_disks]]
+name = "mmcblk0"
+attached = "devices/pci0000:00/0000:00:1a.0/mmc_host/mmc0/mmc0:aaaa"
+size_bytes = 63864569856
+model = "SC64G"
+card = "SD"
+id = "mmc-SC64G_0x8a3f21c4"
+serial = "0x8a3f21c4"

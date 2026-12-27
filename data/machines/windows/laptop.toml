@@ -1,0 +1,57 @@
+title = "Windows laptop"
+summary = "NVMe system disk and USB drive"
+
+[facts]
+system_drive = "C:"
+
+[[facts.disks]]
+number = 0
+bus_type = 17
+removable = false
+product = "Samsung SSD 980"
+serial = "S64DNX0T"
+size_bytes = 500107862016
+block_size = 512
+
+[[facts.disks.partitions]]
+number = 1
+offset = 1048576
+size_bytes = 104857600
+gpt_type = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+
+[[facts.disks.partitions]]
+number = 3
+offset = 122683392
+size_bytes = 499000000000
+gpt_type = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
+
+[[facts.disks]]
+number = 1
+bus_type = 7
+removable = true
+vendor = "SanDisk"
+product = "Ultra"
+serial = "4C530001"
+size_bytes = 30752636928
+block_size = 512
+instance = '\\?\usbstor#disk&ven_sandisk&prod_ultra#4c530001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}'
+
+[[facts.disks.partitions]]
+number = 1
+offset = 1048576
+size_bytes = 30751588352
+mbr_type = 12
+
+[[facts.volumes]]
+name = '\\?\Volume{6f3c1a50-0000-0000-0000-100000000000}\'
+mount_points = ['C:\']
+file_system = "NTFS"
+label = "Windows"
+extents = [{ disk = 0, offset = 122683392 }]
+
+[[facts.volumes]]
+name = '\\?\Volume{9b2d7e10-0000-0000-0000-100000000000}\'
+mount_points = ['E:\']
+file_system = "FAT32"
+label = "USBKEY"
+extents = [{ disk = 1, offset = 1048576 }]

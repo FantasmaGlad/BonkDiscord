@@ -1,0 +1,71 @@
+title = "MacBook"
+summary = "Apple silicon system disk and USB drive"
+
+[[facts]]
+device = "disk0"
+whole = true
+parent = "disk0"
+bus = "Apple Fabric"
+internal = true
+removable = false
+name = "APPLE SSD AP0512Q"
+size_bytes = 500277792768
+physical_stores = []
+
+[[facts]]
+device = "disk0s2"
+whole = false
+parent = "disk0"
+bus = "Apple Fabric"
+internal = true
+removable = false
+size_bytes = 494384795648
+content = "Apple_APFS"
+physical_stores = []
+
+[[facts]]
+device = "disk3"
+whole = true
+parent = "disk3"
+bus = "Apple Fabric"
+internal = true
+removable = false
+size_bytes = 494384795648
+physical_stores = ["disk0s2"]
+
+[[facts]]
+device = "disk3s1"
+whole = false
+parent = "disk3"
+internal = true
+removable = false
+size_bytes = 494384795648
+file_system = "apfs"
+mount = "/"
+physical_stores = ["disk0s2"]
+
+[[facts]]
+device = "disk4"
+whole = true
+parent = "disk4"
+bus = "USB"
+internal = false
+removable = true
+name = "Ultra"
+serial = "4C530001"
+size_bytes = 30752636928
+physical_stores = []
+
+[[facts]]
+device = "disk4s1"
+whole = false
+parent = "disk4"
+bus = "USB"
+internal = false
+removable = true
+size_bytes = 30751588352
+content = "DOS_FAT_32"
+file_system = "msdos"
+label = "USBKEY"
+mount = "/Volumes/USBKEY"
+physical_stores = []

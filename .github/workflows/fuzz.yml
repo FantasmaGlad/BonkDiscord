@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 FantasmaGlad
+name: fuzz
+
+on:
+  schedule:
+    - cron: "53 3 * * 6"
+  pull_request:
+    paths:
+      - "fuzz/**"
+      - "crates/bot-simulation/src/script.rs"
+      - "crates/bot-simulation/src/policy.rs"
+      - "crates/bot-knowledge/src/report.rs"
+      - "crates/bot-github/src/**"
+      - ".github/workflows/fuzz.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: cargo-fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install nightly and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install --locked --version 0.13.2 cargo-fuzz
+      - name: Fuzz each target
+        env:
+          BUDGET: ${{ github.event_name == 'pull_request' && 180 || 1200 }}
+        run: |
+          targets=$(cargo +nightly fuzz list)
+          test -n "$targets"
+          seconds=$((BUDGET / $(wc -w <<< "$targets")))
+          for target in $targets; do
+            cargo +nightly fuzz run "$target" -- -max_total_time="$seconds"
+          done
+      - name: Keep the crashes
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: fuzz/artifacts
+          retention-days: 7

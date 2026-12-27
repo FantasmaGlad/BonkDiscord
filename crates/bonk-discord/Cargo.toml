@@ -1,0 +1,59 @@
+[package]
+name = "bonk-discord"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Discord bot of Bonk, which runs its commands on simulated machines"
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+bot-chat.workspace = true
+bot-knowledge.workspace = true
+bot-simulation.workspace = true
+bot-store.workspace = true
+bot-web.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
+serde = { version = "1.0.230", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt"] }
+twilight-http = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+
+[package.metadata.deb]
+name = "bonk-discord"
+maintainer = "FantasmaGlad <support@bonk-os.app>"
+copyright = "2026 FantasmaGlad"
+license-file = ["../../LICENSE", "0"]
+extended-description = "Runs the commands of Bonk on simulated machines, explains its error codes and follows its repositories, on a Discord server."
+section = "net"
+priority = "optional"
+depends = "bubblewrap, ca-certificates, curl, gpgv, jq, systemd (>= 254), util-linux"
+assets = [
+    ["target/release/bonk-discord", "usr/lib/bonk-discord/", "755"],
+    ["../../target/tools/bot-runner", "usr/lib/bonk-discord/", "755"],
+    ["../../target/tools/bonk", "usr/lib/bonk-discord/", "755"],
+    ["../../deploy/update.sh", "usr/lib/bonk-discord/update", "755"],
+    ["../../deploy/watch.sh", "usr/lib/bonk-discord/watch", "755"],
+    ["../../deploy/alert.sh", "usr/lib/bonk-discord/", "644"],
+    ["../../data/install.toml", "usr/share/bonk-discord/", "644"],
+    ["../../data/machines/linux/*", "usr/share/bonk-discord/machines/linux/", "644"],
+    ["../../data/machines/windows/*", "usr/share/bonk-discord/machines/windows/", "644"],
+    ["../../data/machines/macos/*", "usr/share/bonk-discord/machines/macos/", "644"],
+    ["../../data/machines/freebsd/*", "usr/share/bonk-discord/machines/freebsd/", "644"],
+    ["../../data/samples/*", "usr/share/bonk-discord/samples/", "644"],
+    ["../../target/release-key.gpg", "usr/share/bonk-discord/", "644"],
+    ["../../deploy/config.example.toml", "usr/share/doc/bonk-discord/", "644"],
+    ["../../target/THIRD-PARTY-NOTICES.txt", "usr/share/doc/bonk-discord/", "644"],
+]
+systemd-units = [
+    { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord", enable = true, start = true, restart-after-upgrade = true },
+    { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord-update", enable = true, start = false, restart-after-upgrade = false, stop-on-upgrade = false },
+    { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord-watch", enable = true, start = false, restart-after-upgrade = false, stop-on-upgrade = false },
+]

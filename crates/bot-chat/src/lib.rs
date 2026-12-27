@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+mod announce;
+mod bot;
+mod contribute;
+mod definitions;
+mod interaction;
+mod limiter;
+mod mention;
+mod reply;
+mod settings;
+mod text;
+
+pub use bot::{Bot, Knowledge, Parts, hour_now};
+pub use definitions::{ChatCommand, commands, listing};
+pub use interaction::respond;
+pub use mention::listen;
+pub use settings::{Channels, Roles, Settings};

@@ -1,0 +1,37 @@
+[package]
+name = "bonk-discord-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+bot-github = { path = "../crates/bot-github" }
+bot-knowledge = { path = "../crates/bot-knowledge" }
+bot-simulation = { path = "../crates/bot-simulation" }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "script"
+path = "targets/script.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "report"
+path = "targets/report.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "event"
+path = "targets/event.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

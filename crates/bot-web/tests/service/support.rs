@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 FantasmaGlad
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode};
+use bot_chat::{Bot, Knowledge, Parts, Settings, hour_now};
+use bot_knowledge::{Bonk, Codes, Install, Reference};
+use bot_simulation::{Capacity, Machines, Sandbox, Simulator};
+use bot_store::Store;
+use bot_web::{PublicKey, Site, router};
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+pub type Fault = Box<dyn Error + Send + Sync>;
+
+pub const GUILD: &str = "200";
+pub const SECRET: &[u8] = b"webhook secret";
+
+pub struct Service {
+    pub router: Router,
+    pub bot: Arc<Bot>,
+    key: SigningKey,
+}
+
+fn data(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data")
+        .join(name)
+}
+
+fn program(variable: &str) -> Result<PathBuf, Fault> {
+    std::env::var_os(variable)
+        .map(PathBuf::from)
+        .ok_or_else(|| format!("{variable} names no program: see .github/scripts/tools.sh").into())
+}
+
+fn settings() -> Result<Settings, Fault> {
+    Ok(serde_json::from_value(json!({
+        "application": "100", "guild": GUILD, "site": "https://example.org", "owner": "nobody",
+        "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop",
+        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "mod_log": "4", "bot_log": "5"},
+        "roles": {"contributor": "6", "releases": "7"}
+    }))?)
+}
+
+pub async fn service(name: &str) -> Result<Service, Fault> {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    std::fs::create_dir_all(&folder)?;
+    let program_path = program("BONK")?;
+    let bonk = Bonk::new(&program_path, &folder);
+    let machines = Machines::load(&data("machines"))?;
+    let sandbox = Sandbox::prepare(
+        &program_path,
+        &program("BOT_RUNNER")?,
+        &data("samples"),
+        &folder.join("captures"),
+        &machines,
+    )?;
+    let capacity = Capacity {
+        parallel: std::thread::available_parallelism()?.get(),
+        waiting: 1000,
+        cached: 1024,
+    };
+    let install = Install::parse(&std::fs::read_to_string(data("install.toml"))?)?;
+    let bot = Arc::new(Bot::new(Parts {
+        settings: settings()?,
+        knowledge: Knowledge::new(
+            bonk.version().await?,
+            Codes::read(&bonk).await?,
+            Reference::read(&bonk, &["list"]).await?,
+            install,
+        ),
+        simulator: Simulator::new(machines, sandbox, capacity),
+        store: Store::open(&folder.join("bot.sqlite"), hour_now())?,
+        http: twilight_http::Client::new("token".to_owned()),
+    }));
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let public = hex(key.verifying_key().as_bytes());
+    let site = Site {
+        bot: Arc::clone(&bot),
+        public_key: PublicKey::parse(&public)?,
+        github_secret: SECRET.to_vec(),
+        indexed: false,
+        started: Instant::now(),
+        version: "0.0.0",
+    };
+    Ok(Service {
+        router: router(Arc::new(site)),
+        bot,
+        key,
+    })
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+pub fn command(author: u64, name: &str, options: &[(&str, &str)]) -> Value {
+    let options: Vec<Value> = options
+        .iter()
+        .map(|(name, value)| json!({"name": name, "type": 3, "value": value}))
+        .collect();
+    interaction(
+        author,
+        2,
+        "0",
+        json!({"id": "1", "type": 1, "name": name, "options": options}),
+    )
+}
+
+pub fn interaction(author: u64, kind: u8, permissions: &str, data: Value) -> Value {
+    json!({
+        "application_id": "100", "id": "1", "token": "t", "type": kind, "version": 1, "guild_id": GUILD,
+        "attachment_size_limit": 10_485_760, "entitlements": [], "authorizing_integration_owners": {"0": GUILD},
+        "context": 0, "locale": "en-US", "data": data,
+        "member": {
+            "avatar": null, "communication_disabled_until": null, "deaf": false, "flags": 0,
+            "joined_at": "2026-01-01T00:00:00.000000+00:00", "mute": false, "nick": null, "pending": false,
+            "permissions": permissions, "premium_since": null, "roles": [],
+            "user": {"id": author.to_string(), "username": "ada", "avatar": null, "discriminator": "0"}
+        }
+    })
+}
+
+impl Service {
+    pub async fn send(&self, request: Request<Body>) -> Result<(StatusCode, String), Fault> {
+        let response = self.router.clone().oneshot(request).await?;
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 4 << 20).await?;
+        Ok((status, String::from_utf8(body.to_vec())?))
+    }
+
+    pub async fn get(&self, path: &str) -> Result<(StatusCode, String), Fault> {
+        self.send(Request::get(path).body(Body::empty())?).await
+    }
+
+    pub async fn interact(&self, interaction: &Value) -> Result<Value, Fault> {
+        let body = serde_json::to_vec(interaction)?;
+        let at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)?
+            .as_secs()
+            .to_string();
+        let signature = self.key.sign(&[at.as_bytes(), &body].concat());
+        let request = Request::post("/interactions")
+            .header("x-signature-ed25519", hex(&signature.to_bytes()))
+            .header("x-signature-timestamp", at)
+            .body(Body::from(body))?;
+        let (status, body) = self.send(request).await?;
+        if status != StatusCode::OK {
+            return Err(format!("{status}: {body}").into());
+        }
+        Ok(serde_json::from_str(&body)?)
+    }
+}
+
+pub fn text(answer: &Value) -> &str {
+    answer["data"]["content"].as_str().unwrap_or_default()
+}
+
+pub fn is_private(answer: &Value) -> bool {
+    answer["data"]["flags"]
+        .as_u64()
+        .is_some_and(|flags| flags & 64 != 0)
+}

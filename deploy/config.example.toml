@@ -1,0 +1,23 @@
+listen = "127.0.0.1:8787"
+public_key = "0000000000000000000000000000000000000000000000000000000000000000"
+indexed = false
+
+[discord]
+application = "0"
+guild = "0"
+site = "https://discord.bonk-os.app"
+owner = "FantasmaGlad"
+product = "Bonk"
+repositories = ["Bonk", "bonk-catalog"]
+default_machine = "linux-laptop"
+
+[discord.channels]
+announcements = "0"
+github_feed = "0"
+contribute = "0"
+mod_log = "0"
+bot_log = "0"
+
+[discord.roles]
+contributor = "0"
+releases = "0"
