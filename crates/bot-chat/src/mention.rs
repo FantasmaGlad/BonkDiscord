@@ -29,7 +29,7 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
         match event {
             Some(Ok(Event::MessageCreate(message))) => {
                 let bot = Arc::clone(&bot);
-                tokio::spawn(async move { answer(&bot, &message).await });
+                tokio::spawn(async move { answer_mention(&bot, &message).await });
             }
             Some(Ok(Event::Ready(_) | Event::Resumed)) => {
                 tracing::info!("gateway ready");
@@ -70,7 +70,7 @@ fn configure(token: String) -> Config {
     }
 }
 
-async fn answer(bot: &Bot, message: &Message) {
+pub async fn answer_mention(bot: &Bot, message: &Message) {
     let Some(request) = request(bot, message) else {
         return;
     };

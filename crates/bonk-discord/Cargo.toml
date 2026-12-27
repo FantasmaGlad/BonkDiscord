@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 bot-chat.workspace = true
+bot-github.workspace = true
 bot-knowledge.workspace = true
 bot-simulation.workspace = true
 bot-store.workspace = true
@@ -42,6 +43,7 @@ assets = [
     ["../../deploy/update.sh", "usr/lib/bonk-discord/update", "755"],
     ["../../deploy/watch.sh", "usr/lib/bonk-discord/watch", "755"],
     ["../../deploy/alert.sh", "usr/lib/bonk-discord/", "644"],
+    ["../../deploy/sysusers/bonk-discord.conf", "usr/lib/sysusers.d/", "644"],
     ["../../data/install.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/machines/linux/*", "usr/share/bonk-discord/machines/linux/", "644"],
     ["../../data/machines/windows/*", "usr/share/bonk-discord/machines/windows/", "644"],
@@ -52,6 +54,7 @@ assets = [
     ["../../deploy/config.example.toml", "usr/share/doc/bonk-discord/", "644"],
     ["../../target/THIRD-PARTY-NOTICES.txt", "usr/share/doc/bonk-discord/", "644"],
 ]
+maintainer-scripts = "../../deploy/debian"
 systemd-units = [
     { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord", enable = true, start = true, restart-after-upgrade = true },
     { unit-scripts = "../../deploy/systemd", unit-name = "bonk-discord-update", enable = true, start = false, restart-after-upgrade = false, stop-on-upgrade = false },

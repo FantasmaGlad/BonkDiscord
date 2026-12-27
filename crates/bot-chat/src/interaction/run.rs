@@ -3,7 +3,6 @@
 
 use std::fmt::Write as _;
 use std::sync::Arc;
-use std::time::Instant;
 
 use bot_simulation::{Outcome, Script, SimulatorError};
 use twilight_model::application::interaction::Interaction;
@@ -43,7 +42,7 @@ pub(super) async fn message(
     run(bot, author(interaction), None, content).await
 }
 
-fn author(interaction: &Interaction) -> u64 {
+pub(super) fn author(interaction: &Interaction) -> u64 {
     interaction.author_id().map_or(0, |id| id.get())
 }
 
@@ -54,10 +53,9 @@ pub(crate) async fn run(bot: &Bot, author: u64, machine: Option<&str>, source: &
     };
     let machine = machine.unwrap_or(&bot.settings.default_machine);
     if !bot.simulator.is_cached(Some(machine), &script)
-        && let Err(wait) = bot.limiter.admit(author, Instant::now())
+        && let Some(refusal) = bot.refusal(author)
     {
-        let seconds = wait.as_secs() + 1;
-        return Reply::private(format!("Too many commands. Try again in {seconds} s."));
+        return refusal;
     }
     let title = bot
         .simulator

@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bot_github::Release;
 use bot_knowledge::{Catalog, Codes, Install, Reference};
@@ -15,7 +15,7 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
 use crate::limiter::Limiter;
-use crate::reply::LIMIT;
+use crate::reply::{LIMIT, Reply};
 use crate::settings::Settings;
 use crate::text;
 
@@ -69,6 +69,7 @@ pub struct Parts {
     pub simulator: Simulator,
     pub store: Store,
     pub http: Client,
+    pub github: bot_github::Client,
 }
 
 pub struct Bot {
@@ -78,7 +79,8 @@ pub struct Bot {
     pub store: Store,
     pub(crate) http: Client,
     pub(crate) github: bot_github::Client,
-    pub(crate) limiter: Limiter,
+    pub(crate) members: Limiter,
+    pub(crate) lookups: Limiter,
     pub(crate) forum: tokio::sync::Mutex<()>,
     connected: AtomicBool,
 }
@@ -87,13 +89,14 @@ impl Bot {
     #[must_use]
     pub fn new(parts: Parts) -> Self {
         Self {
-            github: bot_github::Client::new(&parts.settings.owner),
+            github: parts.github,
             settings: parts.settings,
             knowledge: parts.knowledge,
             simulator: parts.simulator,
             store: parts.store,
             http: parts.http,
-            limiter: Limiter::default(),
+            members: Limiter::new(5, Duration::from_secs(6)),
+            lookups: Limiter::new(15, Duration::from_secs(150)),
             forum: tokio::sync::Mutex::new(()),
             connected: AtomicBool::new(false),
         }
@@ -119,6 +122,14 @@ impl Bot {
             .set_guild_commands(self.settings.guild, &commands)
             .await?;
         Ok(())
+    }
+
+    pub(crate) fn refusal(&self, member: u64) -> Option<Reply> {
+        let wait = self.members.admit(member, Instant::now()).err()?;
+        let seconds = wait.as_secs() + 1;
+        Some(Reply::private(format!(
+            "Too many commands. Try again in {seconds} s."
+        )))
     }
 
     pub async fn log(&self, line: &str) {

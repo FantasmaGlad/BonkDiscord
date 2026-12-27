@@ -34,6 +34,8 @@ fn quotes_keep_a_word_together() {
         Ok(vec!["bonk write 'my disk' linux.iso --dry-run".to_owned()])
     );
     assert_eq!(lines("write 'my disk"), Err(Refusal::OpenQuote));
+    assert_eq!(lines("list -\0=\0"), Err(Refusal::Control));
+    assert_eq!(lines("list\t--all"), lines("list --all"));
 }
 
 #[test]

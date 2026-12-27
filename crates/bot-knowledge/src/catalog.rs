@@ -8,6 +8,13 @@ use serde::Deserialize;
 use crate::program::{Bonk, ReadError};
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct Download {
+    pub url: String,
+    pub sha256: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Image {
     pub id: String,
     pub name: String,
@@ -23,9 +30,10 @@ pub struct Image {
     #[serde(default)]
     pub released: Option<String>,
     pub homepage: String,
-    pub url: String,
-    pub sha256: String,
-    pub size_bytes: u64,
+    #[serde(default)]
+    pub official_page: Option<String>,
+    #[serde(flatten)]
+    pub download: Option<Download>,
     pub usb_boot: bool,
 }
 

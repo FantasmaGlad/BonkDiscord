@@ -17,7 +17,7 @@ const HOSTS: [&str; 2] = [
     "https://media.discordapp.net/",
 ];
 
-pub(super) async fn read(bot: &Bot, data: &CommandData) -> Reply {
+pub(super) async fn read(bot: &Bot, author: u64, data: &CommandData) -> Reply {
     let attachment = data
         .resolved
         .as_ref()
@@ -31,6 +31,9 @@ pub(super) async fn read(bot: &Bot, data: &CommandData) -> Reply {
     let url = attachment.url.clone();
     if !HOSTS.iter().any(|host| url.starts_with(host)) {
         return Reply::private("The file is not on Discord.");
+    }
+    if let Some(refusal) = bot.refusal(author) {
+        return refusal;
     }
     let content = match tokio::task::spawn_blocking(move || download(&url)).await {
         Ok(Ok(content)) => content,

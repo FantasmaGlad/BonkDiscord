@@ -8,7 +8,7 @@ mod program;
 mod reference;
 mod report;
 
-pub use catalog::{Catalog, Image};
+pub use catalog::{Catalog, Download, Image};
 pub use codes::{Codes, ErrorCode};
 pub use install::{Install, InstallGuide};
 pub use program::{Bonk, ReadError};

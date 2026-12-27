@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 use std::fmt::Write as _;
+use std::time::Instant;
 
 use bot_github::{ClientError, Kind, Topic};
-use bot_knowledge::ErrorCode;
+use bot_knowledge::{ErrorCode, Image};
 use twilight_model::application::interaction::Interaction;
 use twilight_model::application::interaction::application_command::CommandData;
 
@@ -87,34 +88,40 @@ pub(super) fn image(bot: &Bot, typed: Option<&str>) -> Reply {
     let Some(image) = found else {
         return Reply::private("No image of the catalog matches. `/image` completes as you type.");
     };
-    let mut shown = format!(
-        "**{} {}**\n{}",
-        image.title(),
-        image.arch,
-        text::size(image.size_bytes)
-    );
-    if let Some(channel) = &image.channel {
-        let _ = write!(shown, ", {}", channel.replace('_', " "));
-    }
-    if let Some(released) = &image.released {
-        let _ = write!(shown, ", released {released}");
-    }
+    show_image(image)
+}
+
+fn show_image(image: &Image) -> Reply {
+    let mut facts: Vec<String> = Vec::new();
+    facts.extend(image.download.as_ref().map(|d| text::size(d.size_bytes)));
+    facts.extend(image.channel.as_ref().map(|c| c.replace('_', " ")));
+    facts.extend(image.released.as_ref().map(|day| format!("released {day}")));
+    let mut shown = format!("**{} {}**\n{}", image.title(), image.arch, facts.join(", "));
     if !image.usb_boot {
         shown.push_str("\nDoes not boot from a USB drive.");
     }
     if let Some(note) = &image.note {
         let _ = write!(shown, "\n{note}");
     }
+    let page = image.official_page.as_ref().unwrap_or(&image.homepage);
+    let Some(download) = &image.download else {
+        let command = text::code_block("sh", "bonk write <disk> <file>");
+        let _ = write!(
+            shown,
+            "\nDownloaded from the page of its publisher.\n{command}"
+        );
+        return Reply::public(shown).link("Publisher", page);
+    };
     let command = format!("bonk write <disk> --image {}", image.id);
     let _ = write!(
         shown,
         "\nSHA-256 `{}`\n{}",
-        image.sha256,
+        download.sha256,
         text::code_block("sh", &command)
     );
     Reply::public(shown)
-        .link("Download", &image.url)
-        .link("Publisher", &image.homepage)
+        .link("Download", &download.url)
+        .link("Publisher", page)
 }
 
 pub(super) fn release(bot: &Bot) -> Reply {
@@ -140,7 +147,7 @@ pub(super) fn install(bot: &Bot, system: Option<&str>) -> Reply {
     }
 }
 
-pub(super) async fn issue(bot: &Bot, options: &Options<'_>) -> Reply {
+pub(super) async fn issue(bot: &Bot, author: u64, options: &Options<'_>) -> Reply {
     let repository = options.text("repository").unwrap_or(&bot.settings.product);
     if !bot
         .settings
@@ -153,6 +160,12 @@ pub(super) async fn issue(bot: &Bot, options: &Options<'_>) -> Reply {
     let Some(number) = options.number("number") else {
         return Reply::private("A number is expected.");
     };
+    if let Some(refusal) = bot.refusal(author) {
+        return refusal;
+    }
+    if bot.lookups.admit(0, Instant::now()).is_err() {
+        return Reply::private("GitHub is read too often. Try again in a few minutes.");
+    }
     match bot.github.topic(repository, number).await {
         Ok(topic) => Reply::public(describe_topic(&topic)).link("Open on GitHub", &topic.url),
         Err(ClientError::NotFound) => Reply::private(format!(

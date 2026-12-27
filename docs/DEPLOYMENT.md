@@ -23,6 +23,14 @@ sudo systemd-creds encrypt --name=discord-token - \
 
 `/etc/bonk-discord/config.toml` follows `/usr/share/doc/bonk-discord/config.example.toml`. It holds the public key of the application and the identifiers of the server, its channels and its roles.
 
+On a host whose IPv6 is blocked, such as by a VPN that carries IPv4 only, the service is kept to IPv4 with `systemctl edit bonk-discord`:
+
+```ini
+[Service]
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+```
+
 ## Install
 
 ```bash
@@ -36,7 +44,7 @@ The address `/interactions` of the published site is set as the interactions end
 
 | Unit | Role |
 | :--- | :--- |
-| `bonk-discord.service` | the bot |
+| `bonk-discord.service` | the bot, which first rehearses a simulation on each machine, inside its own restrictions |
 | `bonk-discord-update.timer` | every 15 minutes, installs a newer signed release |
 | `bonk-discord-watch.timer` | every minute, reports a bot that does not answer |
 
