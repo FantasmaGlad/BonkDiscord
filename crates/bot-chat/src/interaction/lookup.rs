@@ -79,20 +79,6 @@ pub(super) fn release(bot: &Bot) -> Reply {
     }
 }
 
-pub(super) fn install(bot: &Bot, system: Option<&str>) -> Reply {
-    let install = &bot.knowledge.install;
-    match install.find(system.unwrap_or_default()) {
-        Some(guide) => Reply::public(format!(
-            "**Bonk on {}**\n{}\n{}",
-            guide.title,
-            text::code_block(&guide.shell, &guide.command),
-            guide.note
-        ))
-        .link("Install page", &install.page),
-        None => Reply::private(format!("Every system is on {}.", install.page)),
-    }
-}
-
 pub(super) async fn issue(bot: &Bot, author: u64, options: &Options<'_>) -> Reply {
     let repository = options.text("repository").unwrap_or(&bot.settings.product);
     if !bot
@@ -147,7 +133,7 @@ fn describe_topic(topic: &Topic) -> String {
 
 pub(super) fn help(bot: &Bot) -> Reply {
     let mut shown = String::from("**Bonk on Discord**\n");
-    for command in crate::listing(bot.simulator.machines(), &bot.knowledge.install) {
+    for command in crate::listing(bot.simulator.machines(), &bot.knowledge.setup) {
         let _ = writeln!(shown, "`/{}` {}.", command.name, command.summary);
     }
     let _ = write!(
@@ -156,6 +142,26 @@ pub(super) fn help(bot: &Bot) -> Reply {
         text::code_block("text", "@Bonk list --all\n@Bonk windows-laptop list --all")
     );
     Reply::private(shown).link("Reference", &format!("{}/cli", bot.settings.site))
+}
+
+pub(super) fn server(bot: &Bot) -> Reply {
+    if bot.settings.invite.is_none() {
+        return Reply::private("The server is not open yet.");
+    }
+    let page = format!("{}/join", bot.settings.site);
+    Reply::public(format!("**The Bonk server**\n{page}")).link("Join", &page)
+}
+
+pub(super) fn invite(bot: &Bot) -> Reply {
+    match bot.settings.install_link() {
+        Some(link) => {
+            Reply::public("**Add Bonk to your server**\nThe right to manage that server is needed.")
+                .link("Add the bot", &link)
+        }
+        None => Reply::private(
+            "This bot answers on the Bonk server only for now. `/server` gives its invitation.",
+        ),
+    }
 }
 
 pub(super) fn bonk(interaction: &Interaction, options: &Options<'_>) -> Reply {

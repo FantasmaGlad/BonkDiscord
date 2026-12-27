@@ -229,7 +229,13 @@ async fn the_api_counts_commands_without_their_text() -> Result<(), Fault> {
     let api: Value = serde_json::from_str(&body)?;
     assert_eq!(api["commands_by_name"]["run"], 1);
     assert_eq!(api["commands_last_day"][23], 1);
+    assert_eq!(api["commands_all_time"], 1);
     assert!(api["answer_ms"]["median"].is_number());
+    let (_, badge) = service.get("/badge/commands.svg").await?;
+    assert!(badge.contains("aria-label=\"Commands: 1\""));
+    let (_, usage) = service.get("/usage").await?;
+    assert!(usage.contains("1 commands since 20"));
+    assert!(service.get("/badge.svg").await?.1.contains("Bot: offline"));
     let (_, page) = service.get("/?period=30d").await?;
     assert!(page.contains("Commands per day, 1 in 30 days"));
     let (status, body) = service.get("/ping").await?;
@@ -281,6 +287,9 @@ async fn the_invitation_shows_only_when_the_server_is_open() -> Result<(), Fault
     let page = String::from_utf8(page.to_vec())?;
     assert!(page.contains(INVITE) && page.contains("og:image"));
     assert!(open.get("/sitemap.xml").await?.1.contains("/join"));
-    assert!(open.get("/").await?.1.contains("Join the server</a></div>"));
+    let (_, page) = open.get("/").await?;
+    assert!(page.contains("href=\"/join\">Join the server</a>"));
+    assert!(page.contains("client_id=100&amp;permissions=52224"));
+    assert!(!closed.get("/").await?.1.contains("Add to your server"));
     Ok(())
 }

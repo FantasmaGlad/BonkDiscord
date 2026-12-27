@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use bot_catalog::{Catalog, Publication};
 use bot_github::Release;
-use bot_knowledge::{Codes, Examples, Install, Reference};
+use bot_knowledge::{Codes, Examples, Reference, Setup};
 use bot_simulation::Simulator;
 use bot_store::Store;
 use tokio::sync::Notify;
@@ -27,7 +27,7 @@ pub struct Knowledge {
     pub version: String,
     pub codes: Codes,
     pub reference: Reference,
-    pub install: Install,
+    pub setup: Setup,
     pub examples: Examples,
     catalog: RwLock<Arc<Catalog>>,
     history: RwLock<History>,
@@ -40,14 +40,14 @@ impl Knowledge {
         version: String,
         codes: Codes,
         reference: Reference,
-        install: Install,
+        setup: Setup,
         examples: Examples,
     ) -> Self {
         Self {
             version,
             codes,
             reference,
-            install,
+            setup,
             examples,
             catalog: RwLock::default(),
             history: RwLock::default(),
@@ -154,7 +154,7 @@ impl Bot {
     pub async fn register_commands(&self) -> Result<(), twilight_http::Error> {
         let commands = crate::commands(
             self.simulator.machines(),
-            &self.knowledge.install,
+            &self.knowledge.setup,
             &self.settings.repositories,
         );
         self.http
