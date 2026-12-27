@@ -63,6 +63,8 @@ pub struct Change {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub was_sha256: Option<String>,
@@ -81,6 +83,7 @@ impl Change {
             before: None,
             after: None,
             url: download.map(|download| download.url.clone()),
+            file: image.file_name(),
             sha256: download.map(|download| download.sha256.clone()),
             was_sha256: None,
         }
@@ -97,6 +100,7 @@ impl Change {
             before: None,
             after: None,
             url: None,
+            file: None,
             sha256: None,
             was_sha256: None,
         }

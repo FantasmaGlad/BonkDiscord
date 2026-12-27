@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use bot_catalog::{Catalog, Publication};
 use bot_github::Release;
-use bot_knowledge::{Codes, Install, Reference};
+use bot_knowledge::{Codes, Examples, Install, Reference};
 use bot_simulation::Simulator;
 use bot_store::Store;
 use tokio::sync::Notify;
@@ -28,6 +28,7 @@ pub struct Knowledge {
     pub codes: Codes,
     pub reference: Reference,
     pub install: Install,
+    pub examples: Examples,
     catalog: RwLock<Arc<Catalog>>,
     history: RwLock<History>,
     release: RwLock<Option<Arc<Release>>>,
@@ -35,12 +36,19 @@ pub struct Knowledge {
 
 impl Knowledge {
     #[must_use]
-    pub fn new(version: String, codes: Codes, reference: Reference, install: Install) -> Self {
+    pub fn new(
+        version: String,
+        codes: Codes,
+        reference: Reference,
+        install: Install,
+        examples: Examples,
+    ) -> Self {
         Self {
             version,
             codes,
             reference,
             install,
+            examples,
             catalog: RwLock::default(),
             history: RwLock::default(),
             release: RwLock::default(),

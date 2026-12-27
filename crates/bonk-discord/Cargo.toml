@@ -22,6 +22,7 @@ bot-store.workspace = true
 bot-web.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
+sha2 = "0.11.3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 toml = "1.2.3"
 tracing = "0.1.45"
@@ -46,6 +47,7 @@ assets = [
     ["../../deploy/alert.sh", "usr/lib/bonk-discord/", "644"],
     ["../../deploy/sysusers/bonk-discord.conf", "usr/lib/sysusers.d/", "644"],
     ["../../data/install.toml", "usr/share/bonk-discord/", "644"],
+    ["../../data/examples.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/machines/linux/*", "usr/share/bonk-discord/machines/linux/", "644"],
     ["../../data/machines/windows/*", "usr/share/bonk-discord/machines/windows/", "644"],
     ["../../data/machines/macos/*", "usr/share/bonk-discord/machines/macos/", "644"],

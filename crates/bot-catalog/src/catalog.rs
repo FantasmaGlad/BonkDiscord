@@ -108,10 +108,7 @@ impl Catalog {
 
     #[must_use]
     pub fn by_file_name(&self, name: &str) -> Option<&Image> {
-        let named = |image: &&Image| {
-            let download = image.download.as_ref();
-            download.is_some_and(|download| download.file_name() == name)
-        };
-        self.images().iter().find(named)
+        let mut images = self.images().iter();
+        images.find(|image| image.file_name().as_deref() == Some(name))
     }
 }

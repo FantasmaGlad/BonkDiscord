@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bot_chat::{Bot, Parts, hour_now, listen};
 use bot_store::Store;
-use bot_web::{PublicKey, Site, router};
+use bot_web::{Hashes, PublicKey, Site, router, visitors};
+use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
@@ -57,7 +60,16 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     Ok(())
 }
 
+fn sha256(path: &Path) -> std::io::Result<String> {
+    let digest = Sha256::digest(fs::read(path)?);
+    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
+    let hashes = Hashes {
+        bot: sha256(&std::env::current_exe()?)?,
+        bonk: sha256(&config.paths.programs.join("bonk"))?,
+    };
     let bot = Bot::new(Parts {
         knowledge: assembly::knowledge(&config.paths).await?,
         simulator: assembly::simulator(&config.paths)?,
@@ -74,6 +86,8 @@ async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
         indexed: config.indexed,
         started: Instant::now(),
         version: VERSION,
+        hashes,
+        visitors: visitors(),
     }))
 }
 

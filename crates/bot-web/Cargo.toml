@@ -11,10 +11,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 bot-catalog.workspace = true
 bot-chat.workspace = true
 bot-github.workspace = true
+bot-knowledge.workspace = true
 bot-simulation.workspace = true
 bot-store.workspace = true
 ed25519-dalek = "3.0.0"
@@ -25,7 +26,6 @@ tracing = "0.1.45"
 twilight-model = "0.18"
 
 [dev-dependencies]
-bot-knowledge.workspace = true
 hmac = "0.13.0"
 sha2 = "0.11.3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
