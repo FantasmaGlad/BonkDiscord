@@ -6,6 +6,7 @@ path = [
     ".gitattributes",
     ".github/bonk.json",
     ".github/bonk-release-key.asc",
+    ".github/release-key.txt",
     ".github/notices/*/crates",
     ".github/pip/*.txt",
     ".gitignore",

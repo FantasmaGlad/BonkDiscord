@@ -5,7 +5,8 @@ set -e
 
 if [ "$1" = purge ]; then
   rm -rf /var/lib/bonk-discord /var/lib/bonk-discord-update /var/cache/bonk-discord-update \
-    /var/lib/bonk-discord-watch /var/lib/private/bonk-discord-watch /etc/bonk-discord
+    /var/lib/bonk-discord-watch /var/lib/private/bonk-discord-watch /etc/bonk-discord \
+    /run/bonk-discord-update /run/bonk-discord-watch /run/private/bonk-discord-watch
   rm -f /etc/credstore.encrypted/bonk-discord.*
 fi
 

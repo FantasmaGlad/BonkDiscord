@@ -5,7 +5,7 @@ set -euo pipefail
 
 TAG=${1:?usage: release-tag.sh <tag> [<key path on main> <fingerprint>]}
 KEY=${2:-docs/security/bonk-discord-release-key.asc}
-FINGERPRINT=${3:-9AF575B75AC36082D9AFACB2829E272862B168CF}
+FINGERPRINT=${3:-$(< "$(dirname "$0")/../release-key.txt")}
 MAIN=refs/remotes/origin/main
 
 fail() {

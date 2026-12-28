@@ -15,6 +15,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
 printf 'bonk-discord (%s) stable; urgency=medium\n\n  * %s/releases/tag/v%s\n\n -- FantasmaGlad <support@bonk-os.app>  %s\n' \
   "$version" https://github.com/FantasmaGlad/BonkDiscord "$version" "$(date -u -R -d "@$SOURCE_DATE_EPOCH")" > target/changelog
 gpg --batch --yes --dearmor -o target/release-key.gpg docs/security/bonk-discord-release-key.asc
+for script in update watch; do deploy/bundle.sh "$script" > "target/$script"; done
 cargo build --release --locked -p bonk-discord
 mkdir -p "$OUT"
 cargo deb --no-build --no-strip --locked -p bonk-discord --deb-revision "" --output "$OUT/"
