@@ -73,6 +73,8 @@ async fn presence_follows_the_gateway() -> Result<(), Fault> {
     assert_eq!(world.names(), ["DELETE /users/@me/guilds/666"]);
     bot.leave(Id::new(300));
     assert_eq!(bot.servers(), 2);
+    let (_, badge) = service.get("/badge/servers.svg").await?;
+    assert!(badge.contains("aria-label=\"Servers: 2\""), "{badge}");
     bot.store.save_subscription(
         Subscription {
             server: 300,

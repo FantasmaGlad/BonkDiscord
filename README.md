@@ -24,6 +24,7 @@
   <a href="https://discord.bonk-os.app/join"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the Discord server"></a>
   <a href="https://github.com/FantasmaGlad/BonkDiscord/actions/workflows/ci.yml"><img src="https://github.com/FantasmaGlad/BonkDiscord/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://discord.bonk-os.app"><img src="https://discord.bonk-os.app/badge.svg" alt="Bot: active"></a>
+  <a href="https://discord.bonk-os.app"><img src="https://discord.bonk-os.app/badge/servers.svg" alt="Servers"></a>
   <a href="https://discord.bonk-os.app/usage"><img src="https://discord.bonk-os.app/badge/commands.svg" alt="Commands, all time"></a>
 </p>
 
