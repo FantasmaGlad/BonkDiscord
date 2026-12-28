@@ -35,7 +35,7 @@ empty = "Write a command after the mention, such as `@Bonk list --all`. `/help` 
 
 [remove]
 label = "Remove"
-other = "Only its author removes this answer."
+other = "Only its author or a moderator removes this answer."
 
 [run]
 busy = "Every simulated machine is busy. Try again in a moment."
@@ -54,6 +54,7 @@ empty = "No command to run. Example: `bonk list --all`."
 long = "A script holds {limit} characters at most."
 lines = "A script holds {limit} commands at most."
 shell = "`{found}` belongs to a shell. Only `bonk` commands run here, one per line."
+backtick = "A backtick belongs to a shell. Only `bonk` commands run here, one per line."
 quote = "A quote is not closed."
 control = "A control character is not accepted."
 command = "`{name}` is not a `bonk` command that runs here."
@@ -172,6 +173,7 @@ usb = "USB boot"
 
 [find]
 expired = "This search has expired. Run `/find` again."
+other = "Only the member who searched turns these pages. `/find` starts your own search."
 none = "No image of the catalog matches every filter. Remove one."
 page = "**{images}**, page {page} of {pages}"
 previous = "Previous"
@@ -189,10 +191,13 @@ expired = "`{start}` NOT CONFIRMED: **{title}** in a catalog past its date, whic
 former = "`{start}` OLD: **{title}**, replaced in the catalog of {day}."
 different = "`{start}` DIFFERENT: the catalog has another hash for this file name, **{title}**. The file is damaged, changed, or another build: do not write it."
 unknown = "`{start}` UNKNOWN: no image of the catalog has this hash. This says nothing about the file."
-first = "Only the first {n} are listed."
 total = "{n} hashes: {official} official, {former} replaced, {different} different, {unknown} unknown, {expired} not confirmed."
 date = "Compared with the signed catalog of {date}."
 date_expired = "Compared with the signed catalog of {date}, expired on {end}."
+
+[hash.hidden]
+one = "{n} hash is not shown."
+many = "{n} hashes are not shown."
 
 [recommend]
 use = "What will the computer be used for?"
@@ -353,7 +358,7 @@ unknown = "Not in the catalog, left out: {names}."
 save = "Save"
 try = "Try"
 remove = "Remove"
-sure = "**Remove this announcement?**"
+sure = "**Remove this announcement?** {topic} in {channel}."
 saved = "The announcement is saved."
 removed = "The announcement is removed."
 tried = "A sample is sent to {channel}, without notifying anyone."
@@ -365,11 +370,15 @@ view = "View Channel"
 send = "Send Messages"
 attach = "Attach Files"
 role = "The role {role} is written but notifies nobody: allow anyone to mention it, or give the bot the right to mention every role."
+refused = "Discord refused: the bot cannot write in {channel}. Check its rights there, then try again."
 silent = "Discord did not answer. Try again."
 
 [data_screen]
 text = "**What the bot keeps of this server**\nIts identifier, the language of its announcements, and for each announcement the subject, the channel, the role and the systems. Commands are counted without the server. When the bot leaves, all of this is erased after 30 days."
 erase = "Erase everything"
-sure = "**Erase the {n} announcements and the language of this server?** This cannot be undone."
 yes = "Yes, erase"
 done = "Everything is erased. The bot still answers commands."
+
+[data_screen.sure]
+one = "**Erase {n} announcement and the language of this server?** This cannot be undone."
+many = "**Erase {n} announcements and the language of this server?** This cannot be undone."

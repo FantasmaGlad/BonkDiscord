@@ -65,6 +65,7 @@ fn explain(ask: &Ask, refusal: &Refusal) -> String {
         Refusal::Control => ask.text("refusal.control").to_owned(),
         Refusal::TooLong => one("refusal.long", "limit", &MAX_CHARS),
         Refusal::TooManyLines => one("refusal.lines", "limit", &MAX_LINES),
+        Refusal::Shell('`') => ask.text("refusal.backtick").to_owned(),
         Refusal::Shell(found) => one("refusal.shell", "found", found),
         Refusal::Command(name) => one("refusal.command", "name", &name.replace('`', "")),
         Refusal::Address => because("refusal.address", "", "network"),
@@ -91,8 +92,9 @@ fn show(ask: &Ask, title: &str, outcome: &Outcome) -> Reply {
     if transcript.contains("[E5005]") {
         end = format!("{end} {}", ask.text("run.dry"));
     }
-    let shown = text::cut(&transcript, SHOWN);
-    let cut = shown.len() < transcript.trim_end().len();
+    let safe = text::unfenced(&transcript);
+    let shown = text::cut(&safe, SHOWN);
+    let cut = shown.len() < safe.trim_end().len();
     let knowledge = &ask.bot.knowledge;
     let mut reply = Reply::public(format!(
         "**{title}**\n{}\n{end} `bonk {}`",

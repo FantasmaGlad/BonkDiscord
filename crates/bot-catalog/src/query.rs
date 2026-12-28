@@ -147,6 +147,8 @@ impl Catalog {
     pub fn select(&self, query: &Query) -> Vec<&Image> {
         let system = query.system.as_deref();
         let system = system.map(|typed| self.family(typed).map_or(typed, |family| &family.id));
+        let arch = query.arch.as_deref();
+        let arch = arch.map(|typed| self.arch(typed).unwrap_or_else(|| typed.to_owned()));
         let same = |wanted: Option<&str>, found: Option<&str>| {
             wanted
                 .is_none_or(|wanted| found.is_some_and(|found| found.eq_ignore_ascii_case(wanted)))
@@ -168,7 +170,7 @@ impl Catalog {
         };
         let kept = self.images().iter().filter(|image| {
             same(system, Some(&image.family))
-                && same(query.arch.as_deref(), Some(&image.arch))
+                && same(arch.as_deref(), Some(&image.arch))
                 && same(query.kind.as_deref(), image.kind.as_deref())
                 && same(query.desktop.as_deref(), image.desktop.as_deref())
                 && serves(image)

@@ -5,7 +5,7 @@ use bot_catalog::Catalog;
 use bot_chat::answer_mention;
 use serde_json::{Value, json};
 
-use crate::support::{Fault, command, interaction, is_private, service, text};
+use crate::support::{Fault, Service, command, interaction, is_private, service, text};
 use crate::world::World;
 
 const CATALOG: &str = r#"{"sequence":1,"families":[{"id":"debian","name":"Debian"}],"images":[{"id":"debian-13-x86_64","name":"Debian","family":"debian","version":"13",
@@ -21,6 +21,7 @@ async fn every_lookup_answers() -> Result<(), Fault> {
     let options = |name: &'static str, value: &'static str| vec![(name, value)];
     for (name, options, expected) in [
         ("help", vec![], "`/run` Run a bonk command"),
+        ("help", vec![], "@Bonk freebsd-desktop list --all\n```"),
         ("machines", vec![], "`windows-laptop`"),
         ("explain", options("code", "e3006"), "**E3006"),
         ("explain", options("code", "E9999"), "No Bonk error code"),
@@ -177,6 +178,31 @@ async fn a_long_output_comes_as_a_file() -> Result<(), Fault> {
 }
 
 #[tokio::test]
+async fn backticks_never_close_the_block_of_an_output() -> Result<(), Fault> {
+    let (world, service) = World::open("backticks").await?;
+    let marks = "'``'".repeat(230);
+    let line = format!("list {marks}'[here](https://evil.example)'");
+    let answer = service
+        .interact(&command(1, "run", &[("command", &line)]))
+        .await?;
+    assert_eq!(answer["type"], 5, "{answer}");
+    service
+        .bot
+        .work
+        .finish(std::time::Duration::from_secs(5))
+        .await;
+    let calls = world.take();
+    let sent = calls[0].1.as_str().ok_or("no file is sent")?;
+    let start = sent.find("\"content\":").ok_or("no content")? + 10;
+    let content = serde_json::Deserializer::from_str(&sent[start..]);
+    let content: Value = content.into_iter().next().ok_or("no content")??;
+    let content = content.as_str().ok_or("no content")?;
+    assert_eq!(content.matches("```").count(), 2, "{content}");
+    assert!(content.contains("\n```\n") && content.contains("Exit code"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_report_outside_discord_is_not_read() -> Result<(), Fault> {
     let service = service("report").await?;
     let file = |url: &str, size: u64| {
@@ -222,16 +248,58 @@ async fn a_bonk_is_verified() -> Result<(), Fault> {
     Ok(())
 }
 
+fn said(author: u64, channel: &str, guild: &str, content: &str) -> Value {
+    json!({"id": "5", "channel_id": channel, "guild_id": guild, "type": 0, "content": content,
+        "timestamp": "2026-01-01T00:00:00.000000+00:00", "edited_timestamp": null, "tts": false,
+        "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [], "pinned": false,
+        "author": {"id": author.to_string(), "username": "bob", "avatar": null, "discriminator": "0", "bot": false}})
+}
+
+async fn mention(service: &Service, author: u64, channel: &str, guild: &str) -> Result<(), Fault> {
+    let message = serde_json::from_value(said(author, channel, guild, "<@100>"))?;
+    answer_mention(&service.bot, &message).await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_crowd_of_members_does_not_fill_a_server() -> Result<(), Fault> {
+    let (world, service) = World::open("mention-crowd").await?;
+    for author in 1..=60 {
+        mention(&service, author, &(1000 + author).to_string(), "200").await?;
+    }
+    let answered = world.names().len();
+    assert!((20..=25).contains(&answered), "{answered}");
+    mention(&service, 1, "50", "201").await?;
+    assert_eq!(world.names().len(), 1, "another server is answered");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_channel_that_refuses_is_left_alone() -> Result<(), Fault> {
+    let (world, service) = World::open("mention-refused").await?;
+    let calls = |channel: &str| format!("POST /channels/{channel}/messages");
+    world.fail(&calls("50"), 403, 50_013);
+    world.fail(&calls("51"), 403, 50_001);
+    world.fail(&calls("52"), 500, 0);
+    for author in 1..=3 {
+        for channel in ["50", "51", "52", "53"] {
+            mention(&service, author, channel, "200").await?;
+        }
+    }
+    let made = world.names();
+    let asked = ["50", "51", "52", "53"].map(calls);
+    let asked = asked.map(|call| made.iter().filter(|known| **known == call).count());
+    assert_eq!(asked, [1, 1, 3, 3]);
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_mention_runs_on_the_named_machine() -> Result<(), Fault> {
     let (world, service) = World::open("mention").await?;
     let message = |content: &str, bot: bool, guild: &str| {
-        serde_json::from_value(
-            json!({"id": "5", "channel_id": "50", "guild_id": guild, "type": 0, "content": content,
-            "timestamp": "2026-01-01T00:00:00.000000+00:00", "edited_timestamp": null, "tts": false,
-            "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [],
-            "pinned": false, "author": {"id": "2", "username": "bob", "avatar": null, "discriminator": "0", "bot": bot}}),
-        )
+        let mut said = said(2, "50", guild, content);
+        said["author"]["bot"] = json!(bot);
+        serde_json::from_value(said)
     };
     for (content, expected) in [
         ("<@100> list --all", "**Linux laptop**"),

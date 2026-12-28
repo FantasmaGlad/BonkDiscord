@@ -132,8 +132,30 @@ impl Store {
             .collect()
     }
 
-    pub fn save_subscription(&self, mut new: Subscription, now: u64) -> u64 {
+    pub fn save_subscription(&self, new: Subscription, now: u64) -> u64 {
+        self.put_subscription(&mut self.state(), new, now)
+    }
+
+    #[must_use]
+    pub fn save_subscription_within(
+        &self,
+        limit: usize,
+        new: Subscription,
+        now: u64,
+    ) -> Option<u64> {
         let mut state = self.state();
+        let all = state.servers.subscriptions.values();
+        let own: Vec<u64> = all
+            .filter(|known| known.server == new.server)
+            .map(|known| known.id)
+            .collect();
+        if own.len() >= limit && !own.contains(&new.id) {
+            return None;
+        }
+        Some(self.put_subscription(&mut state, new, now))
+    }
+
+    fn put_subscription(&self, state: &mut State, mut new: Subscription, now: u64) -> u64 {
         let servers = &mut state.servers;
         let known = servers.subscriptions.get(&new.id);
         let known = known.filter(|known| known.server == new.server);

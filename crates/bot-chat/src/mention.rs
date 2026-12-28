@@ -18,6 +18,7 @@ use twilight_model::id::Id;
 use crate::ask::Ask;
 use crate::bot::Bot;
 use crate::interaction::run::run;
+use crate::refused::{Failure, failure};
 use crate::reply::{Reply, flags};
 use bot_core::moment::hour_now;
 
@@ -98,11 +99,12 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
         return;
     };
     let author = message.author.id.get();
-    if bot.mentions.admit(author, Instant::now()).is_err() {
+    if !is_admitted(bot, message) {
         return;
     }
     let ask = Ask {
         bot: Arc::clone(bot),
+        id: message.id.get(),
         language: message
             .guild_id
             .map_or_else(Language::default, |server| bot.language_of(server.get())),
@@ -131,7 +133,19 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
         .await;
     if let Err(error) = sent {
         tracing::warn!(%error, "a mention is not answered");
+        if failure(&error) == Failure::Refused {
+            let channel = message.channel_id.get();
+            bot.closed_channels.put(channel, Instant::now());
+        }
     }
+}
+
+fn is_admitted(bot: &Bot, message: &Message) -> bool {
+    let now = Instant::now();
+    let crowd = message.guild_id.map(Id::get);
+    !bot.closed_channels.holds(message.channel_id.get(), now)
+        && bot.mentions.admit(message.author.id.get(), now).is_ok()
+        && crowd.is_none_or(|server| bot.mention_crowds.admit(server, now).is_ok())
 }
 
 fn request<'a>(bot: &Bot, message: &'a Message) -> Option<&'a str> {

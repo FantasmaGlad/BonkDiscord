@@ -35,7 +35,7 @@ empty = "Écrivez une commande après la mention, par exemple `@Bonk list --all`
 
 [remove]
 label = "Retirer"
-other = "Seul l'auteur de la commande peut retirer cette réponse."
+other = "Seul l'auteur de la commande ou un modérateur peut retirer cette réponse."
 
 [run]
 busy = "Toutes les machines simulées sont occupées. Réessayez dans un instant."
@@ -54,6 +54,7 @@ empty = "Aucune commande à lancer. Exemple : `bonk list --all`."
 long = "Un script tient en {limit} caractères au plus."
 lines = "Un script tient en {limit} commandes au plus."
 shell = "`{found}` relève d'un shell. Seules des commandes `bonk` se lancent ici, une par ligne."
+backtick = "Un accent grave relève d'un shell. Seules des commandes `bonk` se lancent ici, une par ligne."
 quote = "Un guillemet n'est pas fermé."
 control = "Un caractère de contrôle n'est pas accepté."
 command = "`{name}` n'est pas une commande `bonk` qui se lance ici."
@@ -172,6 +173,7 @@ usb = "Démarre USB"
 
 [find]
 expired = "Cette recherche a expiré. Relancez `/find`."
+other = "Seul le membre qui a lancé la recherche tourne ces pages. `/find` lance la vôtre."
 none = "Aucune image du catalogue ne remplit tous les filtres. Retirez-en un."
 page = "**{images}**, page {page} sur {pages}"
 previous = "Précédent"
@@ -189,10 +191,13 @@ expired = "`{start}` NON CONFIRMÉE : **{title}** dans un catalogue dont la date
 former = "`{start}` ANCIENNE : **{title}**, remplacée dans le catalogue du {day}."
 different = "`{start}` DIFFÉRENTE : le catalogue a une autre empreinte pour ce nom de fichier, **{title}**. Le fichier est abîmé, modifié ou d'une autre construction : ne l'écrivez pas."
 unknown = "`{start}` INCONNUE : aucune image du catalogue n'a cette empreinte. Cela ne dit rien du fichier."
-first = "Seules les {n} premières sont listées."
 total = "{n} empreintes : {official} officielles, {former} remplacées, {different} différentes, {unknown} inconnues, {expired} non confirmées."
 date = "Comparé au catalogue signé du {date}."
 date_expired = "Comparé au catalogue signé du {date}, expiré le {end}."
+
+[hash.hidden]
+one = "{n} empreinte n'est pas affichée."
+many = "{n} empreintes ne sont pas affichées."
 
 [recommend]
 use = "À quoi servira l'ordinateur ?"
@@ -353,7 +358,7 @@ unknown = "Absent du catalogue, laissé de côté : {names}."
 save = "Enregistrer"
 try = "Essayer"
 remove = "Retirer"
-sure = "**Retirer cette annonce ?**"
+sure = "**Retirer cette annonce ?** {topic} dans {channel}."
 saved = "L'annonce est enregistrée."
 removed = "L'annonce est retirée."
 tried = "Un exemple est envoyé dans {channel}, sans notifier personne."
@@ -365,14 +370,18 @@ view = "Voir le salon"
 send = "Envoyer des messages"
 attach = "Joindre des fichiers"
 role = "Le rôle {role} est écrit mais ne notifie personne : autorisez tout le monde à le mentionner, ou donnez au robot le droit de mentionner tous les rôles."
+refused = "Discord a refusé : le robot ne peut pas écrire dans {channel}. Vérifiez ses droits, puis réessayez."
 silent = "Discord n'a pas répondu. Réessayez."
 
 [data_screen]
 text = "**Ce que le robot garde de ce serveur**\nSon identifiant, la langue de ses annonces et, pour chaque annonce, le sujet, le salon, le rôle et les systèmes. Les commandes sont comptées sans le serveur. Quand le robot part, tout cela est effacé après 30 jours."
 erase = "Tout effacer"
-sure = "**Effacer les {n} annonces et la langue de ce serveur ?** C'est irréversible."
 yes = "Oui, effacer"
 done = "Tout est effacé. Le robot répond toujours aux commandes."
+
+[data_screen.sure]
+one = "**Effacer {n} annonce et la langue de ce serveur ?** C'est irréversible."
+many = "**Effacer {n} annonces et la langue de ce serveur ?** C'est irréversible."
 
 [data.cpu]
 x86_64 = "x86_64 : la plupart des PC"

@@ -56,6 +56,12 @@ async fn refusals_are_private_and_bounded() -> Result<(), Fault> {
         .interact(&command(1, "run", &[("command", "list | cat /etc/passwd")]))
         .await?;
     assert!(text(&shell).contains("shell") && is_private(&shell));
+    let mark = [("command", "list ` list")];
+    let answer = service.interact(&command(1, "run", &mark)).await?;
+    assert!(
+        text(&answer).starts_with("A backtick belongs") && !text(&answer).contains("``"),
+        "{answer}"
+    );
     let mut refused = 0;
     for size in 1..=8 {
         let line = format!("hash linux.iso --quiet --size {size}");
@@ -79,7 +85,10 @@ async fn a_button_removes_an_answer_for_its_author_or_a_moderator() -> Result<()
         interaction(author, 3, permissions, data)
     };
     let answer = service.interact(&press(2, "0")).await?;
-    assert!(text(&answer).contains("Only its author"), "{answer}");
+    assert!(
+        text(&answer).contains("Only its author or a moderator"),
+        "{answer}"
+    );
     let moderator = (1_u64 << 13).to_string();
     for (author, permissions) in [(1, "0"), (2, moderator.as_str())] {
         assert_eq!(

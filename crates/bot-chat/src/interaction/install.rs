@@ -5,6 +5,7 @@ use bot_github::{Asset, Release};
 use bot_knowledge::{Download, Edition};
 
 use super::options::Options;
+use crate::announce;
 use crate::ask::Ask;
 use crate::reply::Reply;
 use crate::text;
@@ -14,6 +15,14 @@ const MAX_OTHERS: usize = 4;
 fn edition(options: &Options<'_>) -> Edition {
     let named = options.text("edition").and_then(Edition::named);
     named.unwrap_or(Edition::Window)
+}
+
+pub(super) fn release(ask: &Ask) -> Reply {
+    match ask.bot.knowledge.release() {
+        Some(release) => Reply::public(announce::describe(&release))
+            .link(ask.text("release.link"), &release.html_url),
+        None => ask.refuse("release.missing"),
+    }
 }
 
 pub(super) fn packages(ask: &Ask, options: &Options<'_>) -> Reply {

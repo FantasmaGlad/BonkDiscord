@@ -4,6 +4,7 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
@@ -163,8 +164,10 @@ pub fn command(author: u64, name: &str, options: &[(&str, &str)]) -> Value {
 }
 
 pub fn interaction(author: u64, kind: u8, permissions: &str, data: Value) -> Value {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let id = LAST.fetch_add(1, Ordering::Relaxed) + 1;
     json!({
-        "application_id": "100", "id": "1", "token": "t", "type": kind, "version": 1, "guild_id": GUILD,
+        "application_id": "100", "id": id.to_string(), "token": "t", "type": kind, "version": 1, "guild_id": GUILD,
         "attachment_size_limit": 10_485_760, "entitlements": [], "authorizing_integration_owners": {"0": GUILD},
         "context": 0, "locale": "en-US", "data": data,
         "member": {

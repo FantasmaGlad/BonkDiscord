@@ -39,8 +39,11 @@ async fn a_search_turns_its_pages_and_shows_an_image() -> Result<(), Fault> {
         "{answer}"
     );
     let known = buttons(&answer);
-    assert_eq!(known, ["image:", "find:1:Debian||||||"]);
-    let next = service.interact(&click(2, &known[1], &[])).await?;
+    assert_eq!(known, ["image:", "find:1:1:Debian||||||"]);
+    let other = service.interact(&click(2, &known[1], &[])).await?;
+    assert_eq!(other["type"], 4, "the page of another member stays");
+    assert!(text(&other).contains("Only the member who searched") && is_private(&other));
+    let next = service.interact(&click(1, &known[1], &[])).await?;
     assert_eq!(next["type"], 7);
     assert!(text(&next).contains("page 2 of 2"), "{next}");
     let shown = service
@@ -51,8 +54,96 @@ async fn a_search_turns_its_pages_and_shows_an_image() -> Result<(), Fault> {
         .interact(&command(1, "find", &[("arch", "riscv64")]))
         .await?;
     assert!(text(&none).contains("Remove one") && is_private(&none));
-    let wrong = service.interact(&click(1, "find:x", &[])).await?;
-    assert!(text(&wrong).contains("has expired"));
+    for wrong in ["find:x", "find:1:Debian||||||"] {
+        let answer = service.interact(&click(1, wrong, &[])).await?;
+        assert_eq!(answer["type"], 4, "{wrong}");
+        assert!(text(&answer).contains("has expired") && is_private(&answer));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_architecture_has_the_same_names_everywhere() -> Result<(), Fault> {
+    let service = service("aliases").await?;
+    let images = [
+        image(1, "debian", "13", "aarch64"),
+        image(2, "fedora", "43", "x86_64"),
+    ];
+    service.bot.take_catalog(catalog(moment::now(), &images))?;
+    for (typed, title) in [("arm64", "debian 13"), ("AMD64", "fedora 43")] {
+        let find = command(1, "find", &[("arch", typed)]);
+        let answer = service.interact(&find).await?;
+        assert!(
+            text(&answer).starts_with("**1 image**") && text(&answer).contains(title),
+            "{typed}: {answer}"
+        );
+    }
+    let follow = command(1, "follow", &[("system", "debian"), ("arch", "ARM64")]);
+    let answer = service.interact(&follow).await?;
+    assert!(text(&answer).contains("Debian on aarch64"), "{answer}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_loaded_catalog_without_an_image_is_not_missing() -> Result<(), Fault> {
+    let service = service("no-image").await?;
+    service.bot.take_catalog(catalog(moment::now(), &[]))?;
+    let hash = "ab".repeat(32);
+    for (name, options, expected) in [
+        ("image", vec![("name", "debian")], "No image of the catalog"),
+        (
+            "compare",
+            vec![("first", "a"), ("second", "b")],
+            "Choose two images",
+        ),
+        ("find", vec![], "Remove one"),
+        ("hash", vec![("sha256", hash.as_str())], "UNKNOWN"),
+    ] {
+        let answer = service.interact(&command(1, name, &options)).await?;
+        assert!(text(&answer).contains(expected), "{name}: {answer}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_long_list_of_hashes_keeps_its_total_and_shows_the_wrong_ones_first() -> Result<(), Fault>
+{
+    let service = loaded("many-hashes").await?;
+    let official = (0..20).map(|n| format!("{n:064x}"));
+    let unknown = (100..120).map(|n| format!("{n:064x}"));
+    let different = format!("{}  debian-4-x86_64.iso", "ab".repeat(32));
+    let hashes: Vec<String> = official.chain(unknown).chain([different]).collect();
+    for (locale, wrong, total, date) in [
+        (
+            "en-US",
+            "DIFFERENT",
+            "41 hashes: 20 official, 0 replaced, 1 different, 20 unknown, 0 not confirmed.",
+            "signed catalog of",
+        ),
+        (
+            "fr",
+            "DIFFÉRENTE",
+            "41 empreintes : 20 officielles, 0 remplacées, 1 différentes, 20 inconnues, 0 non confirmées.",
+            "catalogue signé du",
+        ),
+    ] {
+        let mut asked = command(1, "hash", &[("sha256", &hashes.join("\n"))]);
+        asked["locale"] = json!(locale);
+        let answer = service.interact(&asked).await?;
+        let shown = text(&answer);
+        assert!(shown.chars().count() <= 2000);
+        assert!(
+            shown
+                .lines()
+                .next()
+                .is_some_and(|line| line.contains(wrong))
+        );
+        assert!(shown.contains(total) && shown.contains(date), "{shown}");
+        let listed = shown.lines().filter(|line| line.starts_with('`')).count();
+        assert!(listed > 5, "{shown}");
+        let hidden = format!("\n{} ", hashes.len() - listed);
+        assert!(shown.contains(&hidden), "{listed}: {shown}");
+    }
     Ok(())
 }
 
