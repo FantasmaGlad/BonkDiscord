@@ -12,6 +12,7 @@ mod load;
 mod outages;
 mod releases;
 mod servers;
+mod setup;
 mod shelf;
 mod site;
 mod support;

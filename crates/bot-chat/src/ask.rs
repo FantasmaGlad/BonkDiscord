@@ -16,6 +16,7 @@ use crate::reply::Reply;
 #[derive(Clone)]
 pub(crate) struct Ask {
     pub(crate) bot: Arc<Bot>,
+    pub(crate) id: u64,
     pub(crate) language: Language,
     pub(crate) member: u64,
     pub(crate) server: Option<u64>,
@@ -33,6 +34,7 @@ impl Ask {
     pub(crate) fn new(bot: &Arc<Bot>, interaction: &Interaction) -> Self {
         Self {
             bot: Arc::clone(bot),
+            id: interaction.id.get(),
             language: Language::of(interaction.locale.as_deref()),
             member: interaction.author_id().map_or(0, |id| id.get()),
             server: interaction.guild_id.map(Id::get),

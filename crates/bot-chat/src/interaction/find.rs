@@ -30,18 +30,26 @@ pub(super) fn slash(ask: &Ask, options: &Options<'_>) -> Reply {
 }
 
 pub(super) fn turn(ask: &Ask, state: &str) -> Reply {
-    let read = state
-        .split_once(':')
-        .and_then(|(number, query)| Some((number.parse::<usize>().ok()?, Query::decode(query)?)));
-    match read {
-        Some((number, query)) => page(ask, &query, number),
+    match read(state) {
+        Some((author, ..)) if author != ask.member => ask.refuse("find.other"),
+        Some((_, number, query)) => page(ask, &query, number),
         None => ask.refuse("find.expired"),
     }
 }
 
+fn read(state: &str) -> Option<(u64, usize, Query)> {
+    let (author, rest) = state.split_once(':')?;
+    let (number, query) = rest.split_once(':')?;
+    Some((
+        author.parse().ok()?,
+        number.parse().ok()?,
+        Query::decode(query)?,
+    ))
+}
+
 fn page(ask: &Ask, query: &Query, number: usize) -> Reply {
     let catalog = ask.bot.knowledge.catalog();
-    if catalog.images().is_empty() {
+    if !catalog.is_loaded() {
         return ask.refuse("catalog_missing");
     }
     let found = catalog.select(query);
@@ -95,7 +103,7 @@ fn turns(ask: &Ask, mut reply: Reply, state: &str, number: usize, pages: usize) 
         let Some(target) = target else {
             continue;
         };
-        let id = format!("find:{target}:{state}");
+        let id = format!("find:{}:{target}:{state}", ask.member);
         if id.chars().count() > MAX_ID {
             hidden = true;
         } else {

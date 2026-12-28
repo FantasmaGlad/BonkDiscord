@@ -34,9 +34,19 @@ pub(crate) fn foreign(text: &str, limit: usize) -> String {
     notes(&text, limit)
 }
 
+pub(crate) fn unfenced(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c == '`' && safe.ends_with(c) {
+            safe.push(HIDDEN_SPACE);
+        }
+        safe.push(c);
+    }
+    safe
+}
+
 pub(crate) fn code_block(language: &str, text: &str) -> String {
-    let safe = text.replace("```", &format!("`{HIDDEN_SPACE}`{HIDDEN_SPACE}`"));
-    format!("```{language}\n{}\n```", safe.trim_end())
+    format!("{FENCE}{language}\n{}\n{FENCE}", unfenced(text).trim_end())
 }
 
 pub(crate) fn cut(text: &str, limit: usize) -> String {
@@ -76,8 +86,18 @@ mod tests {
 
     #[test]
     fn a_block_cannot_be_closed_by_its_content() {
-        let block = code_block("text", "a\n```\n@everyone\n");
-        assert_eq!(block.matches("```").count(), 2);
+        for length in 1..=12 {
+            let marks = "`".repeat(length);
+            let link = format!("a\n{marks}\n[b](https://evil.example)\n");
+            for text in [marks.as_str(), &link] {
+                let block = code_block("text", text);
+                let inside = block.strip_prefix("```text\n");
+                let inside = inside.and_then(|rest| rest.strip_suffix("\n```"));
+                let inside = inside.unwrap_or_default();
+                assert_eq!(inside.matches('`').count(), length, "{length}: {block}");
+                assert!(!inside.contains("``"), "{length}: {block}");
+            }
+        }
     }
 
     #[test]

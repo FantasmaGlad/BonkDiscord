@@ -22,7 +22,8 @@ pub(super) fn slash(ask: &Ask, options: &Options<'_>) -> Reply {
     let Some(family) = catalog.family(typed) else {
         return ask.refuse("follow.unknown");
     };
-    let arch = options.text("arch").map(str::to_lowercase);
+    let arch = options.text("arch");
+    let arch = arch.map(|typed| catalog.arch(typed).unwrap_or_else(|| typed.to_lowercase()));
     if let Some(arch) = arch.as_ref().filter(|arch| !catalog.has(&family.id, arch)) {
         let values: [(&str, &dyn std::fmt::Display); 2] =
             [("system", &family.name), ("arch", arch)];

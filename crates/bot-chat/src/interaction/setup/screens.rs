@@ -16,7 +16,8 @@ use twilight_model::http::interaction::{
 };
 use twilight_model::id::Id;
 
-use super::MAX_SUBSCRIPTIONS;
+use super::draft::Draft;
+use super::{GROUP, MAX_SUBSCRIPTIONS};
 use crate::ask::Ask;
 use crate::delivery::Topic;
 use crate::reply::{Reply, menu};
@@ -47,10 +48,9 @@ fn filter(ask: &Ask, text: &str) -> String {
     if filters.is_empty() {
         return ask.text("setup.every").to_owned();
     }
-    let catalog = ask.bot.knowledge.catalog();
     let name = |filter: &Filter| {
         let system = match &filter.system {
-            Some(id) => catalog.family(id).map_or(id.clone(), |f| f.name.clone()),
+            Some(id) => ask.bot.system_name(id),
             None => ask.text("setup.every").to_owned(),
         };
         let arch = filter.arch.iter().map(|arch| format!(" {arch}"));
@@ -134,7 +134,12 @@ pub(super) fn home(ask: &Ask, notice: Option<&str>) -> Reply {
     reply.action(ask.text("setup.data"), "setup:data".to_owned())
 }
 
-pub(super) fn draft(ask: &Ask, own: &Subscription, notice: Option<&str>) -> Reply {
+fn on(action: &str, number: u64) -> String {
+    format!("{GROUP}{action}:{number}")
+}
+
+pub(super) fn draft(ask: &Ask, draft: &Draft, notice: Option<&str>) -> Reply {
+    let (number, own) = (draft.number, &draft.own);
     let mut lines: Vec<String> = notice
         .map(|notice| format!("{notice}\n"))
         .into_iter()
@@ -158,7 +163,7 @@ pub(super) fn draft(ask: &Ask, own: &Subscription, notice: Option<&str>) -> Repl
         default_values: Id::new_checked(own.channel)
             .map(|id| vec![SelectDefaultValue::Channel(id)]),
         kind: SelectMenuType::Channel,
-        ..menu("setup:channel", ask.text("draft.channel_hint"))
+        ..menu(&on("channel", number), ask.text("draft.channel_hint"))
     };
     let role = own.role.and_then(Id::new_checked);
     let roles = SelectMenu {
@@ -166,43 +171,47 @@ pub(super) fn draft(ask: &Ask, own: &Subscription, notice: Option<&str>) -> Repl
         kind: SelectMenuType::Role,
         min_values: Some(0),
         max_values: Some(1),
-        ..menu("setup:role", ask.text("draft.role_hint"))
+        ..menu(&on("role", number), ask.text("draft.role_hint"))
     };
     let mut reply = Reply::private(lines.join("\n")).pick(channels).pick(roles);
     if picks_systems {
-        reply = reply.action(ask.text("draft.systems_button"), "setup:systems".to_owned());
+        reply = reply.action(ask.text("draft.systems_button"), on("systems", number));
     }
     if own.channel != 0 {
         reply = reply
-            .action(ask.text("draft.save"), "setup:save".to_owned())
-            .action(ask.text("draft.try"), "setup:try".to_owned());
+            .action(ask.text("draft.save"), on("save", number))
+            .action(ask.text("draft.try"), on("try", number));
     }
     if own.id != 0 {
-        reply = reply.action(ask.text("draft.remove"), "setup:remove".to_owned());
+        reply = reply.action(ask.text("draft.remove"), on("remove", number));
     }
     reply.action(ask.text("setup.back"), "setup:home".to_owned())
 }
 
-pub(super) fn sure(ask: &Ask, question: &str, yes: &str, action: &str, back: &str) -> Reply {
+pub(super) fn sure(ask: &Ask, question: &str, yes: &str, [action, back]: [&str; 2]) -> Reply {
     Reply::private(question)
-        .action(yes, format!("setup:{action}"))
-        .action(ask.text("setup.back"), format!("setup:{back}"))
+        .action(yes, action.to_owned())
+        .action(ask.text("setup.back"), back.to_owned())
 }
 
-pub(super) fn systems(ask: &Ask, own: &Subscription) -> InteractionResponse {
-    let known = Filter::decode(&own.filter);
-    let known = if known.is_empty() {
-        String::new()
-    } else {
-        let catalog = ask.bot.knowledge.catalog();
-        let name = |filter: &Filter| {
-            let system = filter.system.as_deref();
-            let system = system.map(|id| catalog.family(id).map_or(id, |family| &family.name));
-            let parts = [system, filter.arch.as_deref()];
-            parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
-        };
-        known.iter().map(name).collect::<Vec<_>>().join(", ")
+pub(super) fn sure_to_remove(ask: &Ask, number: u64, own: &Subscription) -> Reply {
+    let values: [(&str, &dyn Display); 2] = [
+        ("topic", &topic(ask, own)),
+        ("channel", &channel(own.channel)),
+    ];
+    let question = ask.fill("draft.sure", &values);
+    let (action, back) = (on("remove_sure", number), on("draft", number));
+    sure(ask, &question, ask.text("draft.remove"), [&action, &back])
+}
+
+pub(super) fn systems(ask: &Ask, draft: &Draft) -> InteractionResponse {
+    let known = Filter::decode(&draft.own.filter);
+    let name = |filter: &Filter| {
+        let system = filter.system.as_deref().map(|id| ask.bot.system_name(id));
+        let parts = [system, filter.arch.clone()];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
     };
+    let known = known.iter().map(name).collect::<Vec<_>>().join(", ");
     #[allow(deprecated)]
     let input = TextInput {
         custom_id: "systems".to_owned(),
@@ -225,7 +234,7 @@ pub(super) fn systems(ask: &Ask, own: &Subscription) -> InteractionResponse {
         kind: InteractionResponseType::Modal,
         data: Some(InteractionResponseData {
             components: Some(vec![Component::Label(label)]),
-            custom_id: Some("setup:typed".to_owned()),
+            custom_id: Some(on("typed", draft.number)),
             title: Some(ask.text("draft.systems_title").to_owned()),
             ..InteractionResponseData::default()
         }),

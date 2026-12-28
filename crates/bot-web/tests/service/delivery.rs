@@ -183,6 +183,24 @@ async fn a_link_calls_no_role_and_an_old_publication_nobody() -> Result<(), Faul
 }
 
 #[tokio::test]
+async fn a_filter_changed_after_the_plan_sends_no_empty_message() -> Result<(), Fault> {
+    let (world, service) = World::open("changed-filter").await?;
+    let bot = &service.bot;
+    let (first, second) = two_publications();
+    bot.take_catalog(first)?;
+    bot.take_catalog(second)?;
+    bot.plan();
+    assert_eq!(bot.store.waiting(), 1);
+    let mut own = bot.store.listeners("catalog").remove(0);
+    own.filter = "debian".to_owned();
+    bot.store.save_subscription(own, moment::now());
+    bot.deliver(moment::now()).await;
+    assert!(world.names().is_empty(), "nothing concerns it any more");
+    assert_eq!(bot.store.waiting(), 0);
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_kept_catalog_and_its_history_come_back() -> Result<(), Fault> {
     let (world, service) = World::open("kept").await?;
     let (first, second) = two_publications();

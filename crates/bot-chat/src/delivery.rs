@@ -112,6 +112,9 @@ impl Bot {
         let history = self.knowledge.history();
         let publication = history.iter().find(|known| known.sequence == sequence)?;
         let changes = concerned(publication, &Filter::decode(&subscription.filter));
+        if changes.is_empty() {
+            return None;
+        }
         let page = self.publication_page(sequence);
         Some(Message {
             text: digest::short(&changes, &page, sequence, language),

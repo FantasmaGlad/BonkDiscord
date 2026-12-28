@@ -8,7 +8,7 @@ use twilight_model::application::interaction::message_component::MessageComponen
 use twilight_model::guild::Permissions;
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
-use super::{find, follow, image, lookup, recommend};
+use super::{explain, find, follow, image, recommend};
 use crate::ask::Ask;
 use crate::reply::Reply;
 
@@ -22,13 +22,21 @@ pub(super) fn respond(
         return ask.refuse("expired").into_response();
     };
     match action {
-        "explain" => privately(lookup::explain(ask, Some(state))),
+        "explain" => privately(explain::explain(ask, Some(state))),
         "image" => privately(image::image(ask, chosen)),
-        "find" => find::turn(ask, state).into_update(),
+        "find" => turned(find::turn(ask, state)),
         "pick" => recommend::next(ask, state, chosen).into_update(),
         "unfollow" => privately(follow::stop(ask, Some(state))),
         "delete" => delete(ask, interaction, state),
         _ => ask.refuse("expired").into_response(),
+    }
+}
+
+fn turned(reply: Reply) -> InteractionResponse {
+    if reply.private {
+        reply.into_response()
+    } else {
+        reply.into_update()
     }
 }
 

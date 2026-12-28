@@ -38,7 +38,7 @@ fn disks(ask: &Ask, report: &Report) -> String {
     if table.is_empty() {
         ask.text("diagnose.no_disk").to_owned()
     } else {
-        text::code_block("text", &text::cut(&table, 1300))
+        text::code_block("text", &text::cut(&text::unfenced(&table), 1300))
     }
 }
 

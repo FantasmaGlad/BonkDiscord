@@ -119,7 +119,8 @@ impl Catalog {
         self.family(typed).map(|family| family.id.clone())
     }
 
-    fn arch(&self, typed: &str) -> Option<String> {
+    #[must_use]
+    pub fn arch(&self, typed: &str) -> Option<String> {
         let typed = typed.to_lowercase();
         let known = ALIASES.iter().find(|(alias, _)| *alias == typed);
         let typed = known.map_or(typed.as_str(), |(_, arch)| arch);

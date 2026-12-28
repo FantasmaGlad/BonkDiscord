@@ -27,6 +27,13 @@ pub(crate) fn code(error: &Error) -> Option<u64> {
     }
 }
 
+pub(crate) fn is_refusal(error: &Error) -> bool {
+    match error.kind() {
+        ErrorType::Response { status, .. } => status.is_client_error(),
+        _ => false,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failure {
     Gone,

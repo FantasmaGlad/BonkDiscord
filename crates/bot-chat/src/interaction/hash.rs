@@ -4,17 +4,18 @@
 use std::fmt::Display;
 use std::fmt::Write as _;
 
-use bot_catalog::{Image, Sum, Verdict, sums};
+use bot_catalog::{Catalog, Image, Sum, Verdict, sums};
 use bot_core::moment;
 use twilight_model::application::interaction::application_command::CommandData;
 
 use super::attachment;
 use super::options::Options;
 use crate::ask::Ask;
-use crate::reply::Reply;
+use crate::reply::{LIMIT, Reply};
 
 const MAX_BYTES: u64 = 256 << 10;
-const SHOWN: usize = 10;
+
+type Judged<'a> = (&'a Sum, Verdict<'a>);
 
 pub(super) async fn slash(ask: &Ask, data: &CommandData, options: &Options<'_>) -> Reply {
     let mut text = options.text("sha256").unwrap_or_default().to_owned();
@@ -37,7 +38,7 @@ pub(super) fn message(ask: &Ask, data: &CommandData) -> Reply {
 
 fn check(ask: &Ask, text: &str) -> Reply {
     let catalog = ask.bot.knowledge.catalog();
-    if catalog.images().is_empty() {
+    if !catalog.is_loaded() {
         return ask.refuse("catalog_missing");
     }
     let found = sums(text);
@@ -45,23 +46,44 @@ fn check(ask: &Ask, text: &str) -> Reply {
         return ask.refuse("hash.expected");
     }
     let history = ask.bot.knowledge.history();
-    let mut shown = String::new();
-    let mut counts = [0_usize; 5];
     let now = moment::now();
-    for (at, sum) in found.iter().enumerate() {
-        let verdict = catalog.verify(sum, &history, now);
-        counts[rank(&verdict)] += 1;
-        if at < SHOWN {
-            let _ = writeln!(shown, "{}", describe(ask, sum, &verdict));
+    let verdicts = found.iter();
+    let verdicts = verdicts.map(|sum| (sum, catalog.verify(sum, &history, now)));
+    let mut verdicts: Vec<_> = verdicts.collect();
+    verdicts.sort_by_key(|(_, verdict)| rank(verdict));
+    Reply::public(list(
+        ask,
+        &verdicts,
+        &summary(ask, &catalog, &verdicts, now),
+    ))
+}
+
+fn list(ask: &Ask, verdicts: &[Judged<'_>], summary: &str) -> String {
+    let end = |left: usize| match left {
+        0 => summary.to_owned(),
+        _ => format!("{}\n{summary}", ask.language.count("hash.hidden", left)),
+    };
+    let (mut shown, mut left) = (String::new(), verdicts.len());
+    for (sum, verdict) in verdicts {
+        let longer = format!("{shown}{}\n", describe(ask, sum, verdict));
+        if longer.chars().count() + end(left - 1).chars().count() > LIMIT {
+            break;
         }
+        (shown, left) = (longer, left - 1);
     }
-    if found.len() > SHOWN {
-        let _ = writeln!(shown, "{}", ask.fill("hash.first", &[("n", &SHOWN)]));
-    }
-    if found.len() > 1 {
-        let [official, former, different, unknown, expired] = counts;
+    shown + &end(left)
+}
+
+fn summary(ask: &Ask, catalog: &Catalog, verdicts: &[Judged<'_>], now: u64) -> String {
+    let mut shown = String::new();
+    if verdicts.len() > 1 {
+        let mut counts = [0_usize; 5];
+        for (_, verdict) in verdicts {
+            counts[rank(verdict)] += 1;
+        }
+        let [different, former, expired, unknown, official] = counts;
         let values: [(&str, &dyn Display); 6] = [
-            ("n", &found.len()),
+            ("n", &verdicts.len()),
             ("official", &official),
             ("former", &former),
             ("different", &different),
@@ -77,21 +99,18 @@ fn check(ask: &Ask, text: &str) -> Reply {
     } else {
         "hash.date"
     };
-    let _ = write!(
-        shown,
-        "\n{}",
-        ask.fill(key, &[("date", &date), ("end", &end)])
-    );
-    Reply::public(shown)
+    let date = ask.fill(key, &[("date", &date), ("end", &end)]);
+    let _ = write!(shown, "\n{date}");
+    shown
 }
 
 fn rank(verdict: &Verdict<'_>) -> usize {
     match verdict {
-        Verdict::Official(_) => 0,
+        Verdict::Different(_) => 0,
         Verdict::Former { .. } => 1,
-        Verdict::Different(_) => 2,
+        Verdict::Expired(_) => 2,
         Verdict::Unknown => 3,
-        Verdict::Expired(_) => 4,
+        Verdict::Official(_) => 4,
     }
 }
 

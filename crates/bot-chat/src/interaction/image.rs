@@ -18,7 +18,7 @@ const COLUMN: usize = 26;
 pub(super) fn image(ask: &Ask, typed: Option<&str>) -> Reply {
     let typed = typed.unwrap_or_default();
     let catalog = ask.bot.knowledge.catalog();
-    if catalog.images().is_empty() {
+    if !catalog.is_loaded() {
         return ask.refuse("catalog_missing");
     }
     let found = catalog
@@ -69,7 +69,7 @@ fn show(ask: &Ask, image: &Image) -> Reply {
 
 pub(super) fn compare(ask: &Ask, options: &Options<'_>) -> Reply {
     let catalog = ask.bot.knowledge.catalog();
-    if catalog.images().is_empty() {
+    if !catalog.is_loaded() {
         return ask.refuse("catalog_missing");
     }
     let read = |name: &str| {
@@ -111,16 +111,16 @@ fn rows(ask: &Ask, image: &Image) -> [(&'static str, String); 10] {
         "compare.no"
     };
     [
-        ("version", image.version.clone()),
-        ("edition", or_not(image.edition.clone())),
-        ("arch", image.arch.clone()),
-        ("kind", or_not(image.kind.clone())),
-        ("desktop", or_not(image.desktop.clone())),
-        ("size", or_not(size)),
-        ("memory", or_not(memory)),
-        ("released", or_not(image.released.clone())),
-        ("support", channel(&image.channel, ask.language)),
-        ("usb", ask.text(usb).to_owned()),
+        ("compare.version", image.version.clone()),
+        ("compare.edition", or_not(image.edition.clone())),
+        ("compare.arch", image.arch.clone()),
+        ("compare.kind", or_not(image.kind.clone())),
+        ("compare.desktop", or_not(image.desktop.clone())),
+        ("compare.size", or_not(size)),
+        ("compare.memory", or_not(memory)),
+        ("compare.released", or_not(image.released.clone())),
+        ("compare.support", channel(&image.channel, ask.language)),
+        ("compare.usb", ask.text(usb).to_owned()),
     ]
-    .map(|(name, value)| (ask.text(&format!("compare.{name}")), value))
+    .map(|(key, value)| (ask.text(key), value))
 }

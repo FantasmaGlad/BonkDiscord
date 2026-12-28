@@ -139,6 +139,67 @@ mod tests {
 
     const FRENCH: Language = Language(1);
 
+    const BUTTONS: (usize, &[&str]) = (
+        80,
+        &[
+            "add.link",
+            "all_files",
+            "data_screen.erase",
+            "data_screen.yes",
+            "download_link",
+            "draft.remove",
+            "draft.save",
+            "draft.systems_button",
+            "draft.try",
+            "find.next",
+            "find.previous",
+            "follow.stop",
+            "follow.stop_all",
+            "help.link",
+            "invite.link",
+            "issue.link",
+            "packages.link",
+            "publisher",
+            "recommend.more",
+            "recommend.no",
+            "recommend.unknown",
+            "recommend.yes",
+            "release.link",
+            "remove.label",
+            "run.explain",
+            "setup.back",
+            "setup.data",
+        ],
+    );
+    const CHOICES: (usize, &[&str]) = (
+        100,
+        &[
+            "command.",
+            "data.cpu.",
+            "data.machine.",
+            "data.manager.",
+            "data.platform.",
+            "draft.systems_help",
+            "edition.",
+            "format.language",
+            "option.",
+            "topic.",
+        ],
+    );
+    const HINTS: (usize, &[&str]) = (
+        150,
+        &[
+            "draft.channel_hint",
+            "draft.role_hint",
+            "image.show",
+            "recommend.use_hint",
+            "setup.add",
+            "setup.change",
+            "setup.language_hint",
+        ],
+    );
+    const WINDOW: (usize, &[&str]) = (45, &["draft.systems_label", "draft.systems_title"]);
+
     fn places(text: &str) -> Vec<&str> {
         let mut found: Vec<&str> = text
             .split('{')
@@ -168,15 +229,19 @@ mod tests {
     #[test]
     fn what_discord_limits_holds_in_every_language() {
         for language in Language::all() {
-            for key in keys(language) {
-                let text = language.text(key);
-                if key.starts_with("command.") || key.starts_with("option.") {
-                    assert!(text.chars().count() <= 100, "{} {key}", language.id());
+            for (limit, named) in [BUTTONS, CHOICES, HINTS, WINDOW] {
+                for name in named {
+                    let is_named =
+                        |key: &&str| key == name || (name.ends_with('.') && key.starts_with(name));
+                    let found: Vec<&str> = keys(language).into_iter().filter(is_named).collect();
+                    let is_data = name.starts_with("data.") && language == Language::ENGLISH;
+                    assert_eq!(found.is_empty(), is_data, "{} {name}", language.id());
+                    for key in found {
+                        let length = language.text(key).chars().count();
+                        assert!(length <= limit, "{} {key}: {length}", language.id());
+                    }
                 }
             }
-            assert!(language.text("draft.systems_title").chars().count() <= 45);
-            assert!(language.text("draft.systems_label").chars().count() <= 45);
-            assert!(language.text("draft.systems_help").chars().count() <= 100);
         }
     }
 

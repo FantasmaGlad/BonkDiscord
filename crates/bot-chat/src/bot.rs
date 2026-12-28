@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use bot_core::{Checks, Knowledge, Limiter, Work};
+use bot_core::{Aside, Checks, Knowledge, Limiter, Work};
 use bot_simulation::Simulator;
 use bot_store::Store;
 use tokio::sync::Notify;
@@ -46,6 +46,8 @@ pub struct Bot {
     pub(crate) drafts: Drafts,
     pub(crate) lookups: Limiter,
     pub(crate) mentions: Limiter,
+    pub(crate) mention_crowds: Limiter,
+    pub(crate) closed_channels: Aside,
     pub(crate) forum: tokio::sync::Mutex<()>,
     pub(crate) announcing: tokio::sync::Mutex<()>,
     connected: AtomicBool,
@@ -72,6 +74,8 @@ impl Bot {
             drafts: Drafts::default(),
             lookups: Limiter::new(15, Duration::from_secs(150)),
             mentions: Limiter::new(5, Duration::from_secs(6)),
+            mention_crowds: Limiter::new(20, Duration::from_secs(3)),
+            closed_channels: Aside::new(Duration::from_secs(600)),
             forum: tokio::sync::Mutex::new(()),
             announcing: tokio::sync::Mutex::new(()),
             connected: AtomicBool::new(false),

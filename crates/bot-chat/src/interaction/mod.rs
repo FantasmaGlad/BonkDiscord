@@ -2,15 +2,20 @@
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
 mod attachment;
+mod bonk;
 mod complete;
 mod component;
 mod diagnose;
+mod explain;
 mod find;
 mod follow;
 mod hash;
+mod help;
 mod image;
 mod install;
-mod lookup;
+mod invite;
+mod issue;
+mod machines;
 mod names;
 mod options;
 mod recommend;
@@ -239,9 +244,9 @@ async fn dispatch(ask: &Ask, data: &CommandData) -> Reply {
     match data.name.as_str() {
         "run" => run::slash(ask, &options).await,
         "Run with Bonk" => run::message(ask, data).await,
-        "machines" => lookup::machines(ask),
-        "explain" => lookup::explain(ask, options.text("code")),
-        "Explain error codes" => lookup::explain_message(ask, data),
+        "machines" => machines::machines(ask),
+        "explain" => explain::explain(ask, options.text("code")),
+        "Explain error codes" => explain::explain_message(ask, data),
         "image" => image::image(ask, options.text("name")),
         "find" => find::slash(ask, &options),
         "hash" => hash::slash(ask, data, &options).await,
@@ -250,16 +255,16 @@ async fn dispatch(ask: &Ask, data: &CommandData) -> Reply {
         "recommend" => recommend::start(ask),
         "follow" => follow::slash(ask, &options),
         "unfollow" => follow::stop(ask, options.text("system")),
-        "release" => lookup::release(ask),
+        "release" => install::release(ask),
         "download" => install::download(ask, &options),
         "packages" => install::packages(ask, &options),
-        "issue" => lookup::issue(ask, &options).await,
+        "issue" => issue::issue(ask, &options).await,
         "diagnose" => diagnose::read(ask, data).await,
-        "invite" => lookup::invite(ask),
-        "add" => lookup::add(ask),
-        "help" => lookup::help(ask),
+        "invite" => invite::invite(ask),
+        "add" => invite::add(ask),
+        "help" => help::help(ask),
         "setup" => setup::open(ask),
-        "bonk" => lookup::bonk(ask, &options),
+        "bonk" => bonk::bonk(ask, &options),
         _ => ask.refuse("changed"),
     }
 }
