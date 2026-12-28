@@ -51,6 +51,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
+      dependencies: ${{ steps.scope.outputs.dependencies }}
     steps:
       - name: Choose
         id: scope
@@ -61,14 +62,16 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          code=true
+          code=true dependencies=true
           if [ "$EVENT" = pull_request ]; then
             files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty')
             test -n "$files"
             texts='^(README\.md|docs/[^/]+\.md|docs/(icons/.*|bonk\.png)|\.github/ISSUE_TEMPLATE/.*)$'
             grep -qvE "$texts" <<< "$files" || code=false
+            manifests='^((fuzz/|crates/.*/)?Cargo\.(toml|lock)|\.cargo/deny\.toml|\.github/workflows/ci\.yml)$'
+            grep -qE "$manifests" <<< "$files" || dependencies=false
           fi
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          printf 'code=%s\ndependencies=%s\n' "$code" "$dependencies" >> "$GITHUB_OUTPUT"
 
   quality:
     name: quality
@@ -140,19 +143,52 @@ jobs:
           rustup toolchain install "$version" --profile minimal
           cargo "+$version" check --workspace --locked
 
+  release-scripts:
+    name: release scripts
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that only attested files reach the signature
+        run: .github/scripts/attested-test.sh
+      - name: Check that only a signed tag on main starts a release
+        run: .github/scripts/release-tag-test.sh
+      - name: Check that third-party code without its license is refused
+        run: .github/scripts/notices_test.py
+
+  dependencies:
+    name: licenses and vulnerabilities
+    needs: scope
+    if: needs.scope.outputs.dependencies == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the dependencies
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      - name: Check the fuzz dependencies for advisories
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: fuzz/Cargo.toml
+          command-arguments: --allow advisory-not-detected advisories
+
   package:
     name: package
     needs: scope
     if: needs.scope.outputs.code == 'true'
     uses: ./.github/workflows/package.yml
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
 
   result:
     name: ci result
-    needs: [licensing, scope, quality, load, msrv, package]
+    needs: [licensing, scope, quality, load, msrv, release-scripts, dependencies, package]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

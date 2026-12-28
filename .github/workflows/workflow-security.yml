@@ -28,7 +28,7 @@ jobs:
     outputs:
       workflows: ${{ steps.scope.outputs.workflows }}
     steps:
-      - name: Look for changes to the workflows and their scripts
+      - name: Look for changes to the workflows
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,24 +43,6 @@ jobs:
             grep -q '^\.github/' <<< "$files" || workflows=false
           fi
           echo "workflows=$workflows" >> "$GITHUB_OUTPUT"
-
-  release-scripts:
-    name: release scripts
-    needs: scope
-    if: needs.scope.outputs.workflows == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check that only attested files reach the signature
-        run: .github/scripts/attested-test.sh
-      - name: Check that only a signed tag on main starts a release
-        run: .github/scripts/release-tag-test.sh
-      - name: Check that third-party code without its license is refused
-        run: .github/scripts/notices_test.py
 
   actionlint:
     name: actionlint
