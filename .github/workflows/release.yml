@@ -42,8 +42,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      id-token: write
-      attestations: write
 
   codeql:
     name: code analysis
@@ -53,22 +51,11 @@ jobs:
       contents: read
       security-events: write
 
-  dependencies:
-    name: dependencies
-    needs: tag
-    uses: ./.github/workflows/dependencies.yml
-    permissions:
-      contents: read
-
   sbom:
     name: sbom (CycloneDX)
     needs: tag
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,10 +73,6 @@ jobs:
             description: "bonk-cli archives, x86_64 and aarch64",
             hashes: [$bonk[0].sha256[] | {alg: "SHA-256", content: .}]}]' \
             crates/bonk-discord/bonk-discord.cdx.json > sbom/bonk-discord.cdx.json
-      - name: Provenance attestation
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: sbom/bonk-discord.cdx.json
       - name: Keep the SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -98,9 +81,34 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  attest:
+    name: provenance attestation
+    needs: [analysis, sbom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - name: Fetch the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-a*64
+          merge-multiple: true
+          path: dist
+      - name: Fetch the SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: dist
+      - name: Attest each file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
   sign:
     name: sign the hashes
-    needs: [analysis, codeql, dependencies, sbom]
+    needs: [analysis, codeql, attest]
     environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -136,8 +144,8 @@ jobs:
         working-directory: dist
         env:
           KEY: ${{ secrets.BONK_DISCORD_RELEASE_GPG_KEY }}
-          FINGERPRINT: 9AF575B75AC36082D9AFACB2829E272862B168CF
         run: |
+          FINGERPRINT=$(< ../.github/release-key.txt)
           GNUPGHOME=$(mktemp -d)
           export GNUPGHOME
           gpg --batch --quiet --import <<< "$KEY"

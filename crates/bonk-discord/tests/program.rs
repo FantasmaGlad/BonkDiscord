@@ -3,6 +3,7 @@
 
 use std::error::Error;
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -45,13 +46,31 @@ impl Host {
         Ok(Self { folder })
     }
 
-    fn run(&self, command: &str) -> std::io::Result<Output> {
-        Command::new(PROGRAM)
+    fn program(&self, command: &str) -> Command {
+        let mut program = Command::new(PROGRAM);
+        program
             .arg(command)
             .arg("--config")
             .arg(self.folder.join("config.toml"))
-            .env("CREDENTIALS_DIRECTORY", self.folder.join("credentials"))
-            .output()
+            .env("CREDENTIALS_DIRECTORY", self.folder.join("credentials"));
+        program
+    }
+
+    fn run(&self, command: &str) -> std::io::Result<Output> {
+        self.program(command).output()
+    }
+
+    fn unpack(&self) -> std::io::Result<PathBuf> {
+        let tree = self.folder.join("tree");
+        fs::create_dir_all(tree.join("usr/lib"))?;
+        fs::create_dir_all(tree.join("usr/share"))?;
+        fs::rename(
+            self.folder.join("programs"),
+            tree.join("usr/lib/bonk-discord"),
+        )?;
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        symlink(data.canonicalize()?, tree.join("usr/share/bonk-discord"))?;
+        Ok(tree)
     }
 }
 
@@ -105,6 +124,44 @@ fn a_key_of_another_version_is_named_and_does_not_stop_the_service() -> Checked 
 }
 
 #[test]
+fn an_unpacked_package_is_rehearsed_under_the_configuration_in_place() -> Checked {
+    let host = Host::prepare("tree", |config| config)?;
+    let tree = host.unpack()?;
+    fs::remove_dir(host.folder.join("state"))?;
+    fs::remove_dir(host.folder.join("runtime"))?;
+    assert!(!host.run("check")?.status.success());
+    let scratch = host.folder.join("scratch");
+    fs::create_dir(&scratch)?;
+    let mut rehearsal = host.program("check");
+    rehearsal.arg("--tree").arg(tree);
+    rehearsal.arg("--scratch").arg(&scratch);
+    let output = rehearsal.output()?;
+    assert!(output.status.success(), "{}", error(&output));
+    assert!(fs::read_dir(&scratch)?.next().is_some());
+    Ok(())
+}
+
+#[test]
+fn the_addresses_to_check_come_from_any_valid_configuration() -> Checked {
+    let host = Host::prepare("addresses", |config| {
+        config
+            .replace("listen = \"127.0.0.1:8787\"", "listen='127.0.0.1:81' # ip")
+            .replace("site = \"", "site   =   \"")
+    })?;
+    let output = host.run("addresses")?;
+    assert!(output.status.success(), "{}", error(&output));
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        "local http://127.0.0.1:81/ping\npublic https://discord.bonk-os.app/ping\n"
+    );
+    let broken = Host::prepare("no-address", |config| config.replace("listen", "other"))?;
+    let output = broken.run("addresses")?;
+    assert!(!output.status.success() && output.stdout.is_empty());
+    assert!(error(&output).contains("listen"), "{}", error(&output));
+    Ok(())
+}
+
+#[test]
 fn a_service_without_its_secrets_does_not_start() -> Checked {
     let host = Host::prepare("secrets", |config| {
         config.replace("127.0.0.1:8787", "127.0.0.1:0")
@@ -122,7 +179,14 @@ fn the_command_line_is_checked() -> Checked {
     let version = Command::new(PROGRAM).arg("--version").output()?;
     let expected = format!("bonk-discord {}\n", env!("CARGO_PKG_VERSION"));
     assert_eq!(String::from_utf8(version.stdout)?, expected);
-    for arguments in [&[][..], &["dance"][..], &["check", "--file", "x"][..]] {
+    for arguments in [
+        &[][..],
+        &["dance"][..],
+        &["check", "--file", "x"][..],
+        &["check", "--tree"][..],
+        &["serve", "--tree", "/"][..],
+        &["addresses", "--scratch", "/tmp"][..],
+    ] {
         let output = Command::new(PROGRAM).args(arguments).output()?;
         assert!(error(&output).contains("Usage:") || error(&output).contains("config.toml"));
         assert!(!output.status.success());

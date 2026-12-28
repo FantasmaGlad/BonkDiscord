@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+mod arguments;
 mod assembly;
 mod config;
 mod faults;
@@ -10,11 +11,13 @@ mod serve;
 mod supervisor;
 mod upkeep;
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "Usage: bonk-discord <serve | check | --version> [--config <FILE>]";
-const CONFIG: &str = "/etc/bonk-discord/config.toml";
+use arguments::{Action, Arguments};
+use config::Config;
+
+const USAGE: &str = "Usage: bonk-discord <serve | addresses | --version> [--config <FILE>]
+       bonk-discord check [--config <FILE>] [--tree <UNPACKED PACKAGE>] [--scratch <FOLDER>]";
 
 type Fault = Box<dyn std::error::Error + Send + Sync>;
 
@@ -36,20 +39,17 @@ async fn main() -> ExitCode {
 }
 
 async fn start() -> Result<(), Fault> {
-    let mut arguments = std::env::args().skip(1);
-    let command = arguments.next().unwrap_or_default();
-    let config = match (arguments.next().as_deref(), arguments.next()) {
-        (None, None) => PathBuf::from(CONFIG),
-        (Some("--config"), Some(path)) => PathBuf::from(path),
-        _ => return Err(USAGE.into()),
-    };
-    match command.as_str() {
-        "--version" => {
-            println!("bonk-discord {}", env!("CARGO_PKG_VERSION"));
-            Ok(())
+    let arguments = Arguments::parse(std::env::args().skip(1)).ok_or(USAGE)?;
+    let read = || Config::read(&arguments.config);
+    match arguments.action {
+        Action::Version => println!("bonk-discord {}", env!("CARGO_PKG_VERSION")),
+        Action::Addresses => print!("{}", read()?.addresses()),
+        Action::Serve => serve::serve(read()?).await?,
+        Action::Check => {
+            let mut config = read()?;
+            config.paths.replace(arguments.tree, arguments.scratch);
+            rehearsal::check(config).await?;
         }
-        "serve" => serve::serve(config::Config::read(&config)?).await,
-        "check" => rehearsal::check(config::Config::read(&config)?).await,
-        _ => Err(USAGE.into()),
     }
+    Ok(())
 }

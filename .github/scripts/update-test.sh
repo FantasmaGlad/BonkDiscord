@@ -3,212 +3,268 @@
 # SPDX-FileCopyrightText: 2026 FantasmaGlad
 set -euo pipefail
 
-DEPLOY=$(realpath "${1:-$(dirname "$0")/../../deploy}")
-SANDBOX=$(mktemp -d)
-trap 'rm -rf "$SANDBOX"' EXIT
-export SANDBOX GNUPGHOME=$SANDBOX/gnupg PATIENCE=2 BONK_DISCORD_ROOT=$SANDBOX/host
-export STATE_DIRECTORY=$SANDBOX/state CACHE_DIRECTORY=$SANDBOX/cache CREDENTIALS_DIRECTORY=$SANDBOX/credentials
-HOST=$BONK_DISCORD_ROOT
-ARCH=$(dpkg --print-architecture)
-FAILED=0
-mkdir -m 700 "$GNUPGHOME"
-mkdir -p "$SANDBOX/bin" "$SANDBOX/releases"
+SCRIPTS=$(dirname "$(realpath "$0")")
+. "$SCRIPTS/update-host.sh"
 
-script() {
-  if [ -f "$DEPLOY/$1.sh" ]; then echo "$DEPLOY/$1.sh"; else echo "$DEPLOY/$1"; fi
+releases() {
+  host
+  expect "nothing newer" 1.0.0 0 "is the latest"
+  offers "exit 0" '{"status":"disconnected","version":"1.1.0"}'
+  expect "a newer release, while discord is down" 1.1.0 0 "version 1.1.0 is installed"
+  holds "the previous package is kept" test -f "$CACHE_DIRECTORY/bonk-discord_1.0.0_$ARCH.deb"
+
+  host
+  package 1.1.0 "exit 0" '{"version":"1.1.0"}'
+  release 1.1.0 other@example.invalid
+  expect "a signature by another key" 1.0.0 1 "signature of its hashes is wrong"
+  holds "a wrong signature refuses nothing for good" refused_nothing
+  release 1.1.0 release@example.invalid
+  package 1.1.0 "exit 0" '{"version":"other"}'
+  expect "a package that is not the signed one" 1.0.0 1 "its hash is wrong"
+
+  host
+  printf '#!/bin/sh\nexit 99\n' > "$SANDBOX/other-updater"
+  UPDATER=$SANDBOX/other-updater offers "exit 0" '{"version":"1.1.0"}'
+  expect "an updater that replaces itself" 1.1.0 0 "version 1.1.0 is installed"
+  holds "the new updater is in place" grep -q "exit 99" "$HOST/usr/lib/bonk-discord/update"
+
+  host
+  offers "exit 0" '{"version":"1.1.0"}'
+  touch "$SANDBOX/no-address"
+  expect "an installed version that gives no address" 1.0.0 1 "gives no address"
+  holds "an address that is missing refuses nothing" refused_nothing
 }
 
-new_key() {
-  gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-gen-key "$1" ed25519 sign never
+rehearsals() {
+  host
+  offers "exit 1" '{"version":"1.1.0"}'
+  expect "a rehearsal that fails" 1.0.0 0 "its rehearsal fails"
+  expect "a refused version" 1.0.0 0 "was refused before"
+
+  host
+  offers "exit 0" '{"version":"1.1.0"}'
+  touch "$SANDBOX/sick"
+  expect "a rehearsal that fails for each version" 1.0.0 1 "is not refused"
+  holds "a machine that rehearses nothing refuses nothing" refused_nothing
+  rm "$SANDBOX/sick"
+  expect "the machine repaired" 1.1.0 0 "version 1.1.0 is installed"
+
+  host
+  offers "exec /usr/bin/sleep 60" '{"version":"1.1.0"}'
+  REHEARSAL=1 expect "a rehearsal without an end" 1.0.0 0 "its rehearsal fails"
 }
 
-stub() {
-  { printf '%s\n' '#!/usr/bin/env bash'; cat; } > "$SANDBOX/bin/$1"
-  chmod 755 "$SANDBOX/bin/$1"
+answers() {
+  host
+  offers "exit 0" ''
+  expect "a version that does not answer" 1.0.0 0 "Version 1.0.0 is back"
+  holds "the return is reported" grep -q "1.1.0 is refused" "$SANDBOX/alerts"
+
+  host
+  offers "exit 0" $'{"version":"1.1.0"}\n'
+  expect "a version that answers once" 1.0.0 0 "Version 1.0.0 is back"
+
+  host
+  RESTLESS=1 offers "exit 0" '{"version":"1.1.0"}'
+  expect "a version that restarts between two answers" 1.0.0 0 "Version 1.0.0 is back"
+
+  host '{"status":"ok","version":"1.0.0"}'
+  offers "exit 0" '{"status":"disconnected","version":"1.1.0"}'
+  expect "a version that no longer reaches discord" 1.0.0 0 "Version 1.0.0 is back"
+
+  host $'{"status":"ok","version":"1.0.0"}\n{"status":"disconnected","version":"1.0.0"}'
+  offers "exit 0" '{"status":"disconnected","version":"1.1.0"}'
+  expect "discord down during an installation" 1.0.0 1 "is not refused"
+  holds "discord down refuses nothing" refused_nothing
+  expect "discord still down" 1.1.0 0 "version 1.1.0 is installed"
+
+  host $'{"version":"1.0.0"}\n'
+  offers "exit 0" ''
+  expect "a previous version that is back without an answer" 1.0.0 1 "needs attention"
+  holds "a version that breaks the previous one is refused" grep -qx 1.1.0 "$STATE_DIRECTORY/refused"
 }
 
-stub dpkg << 'STUB'
-exec /usr/bin/dpkg --root="$BONK_DISCORD_ROOT" --force-not-root --force-script-chrootless --log=/dev/null "$@"
-STUB
-stub dpkg-query << 'STUB'
-exec /usr/bin/dpkg-query --admindir="$BONK_DISCORD_ROOT/var/lib/dpkg" "$@"
-STUB
-stub apt-get << 'STUB'
-if [ -f "$SANDBOX/locked" ]; then echo "E: Could not get lock" >&2; exit 100; fi
-if [ -f "$SANDBOX/cut" ]; then
-  rm "$SANDBOX/cut"
-  dpkg --unpack "${!#}" > /dev/null
-  kill -9 "$PPID"
-  exit 1
-fi
-if [ -f "$SANDBOX/broken" ]; then
-  rm "$SANDBOX/broken"
-  dpkg --unpack "${!#}" > /dev/null
-  exit 100
-fi
-exec dpkg --force-downgrade --install "${!#}"
-STUB
-stub runuser << 'STUB'
-exec "${@:4}"
-STUB
-stub sleep << 'STUB'
-exec /usr/bin/sleep 0.2
-STUB
-stub curl << 'STUB'
-out=/dev/stdout
-while [ $# -gt 1 ]; do
-  case $1 in -o) out=$2 ;; --data-binary) cat >> "$SANDBOX/alerts" ; exit 0 ;; esac
-  shift
+mute_hosts() {
+  host ''
+  offers "exit 0" ''
+  expect "a service mute before the installation" 1.0.0 1 "is not refused"
+  holds "a service mute before refuses nothing" refused_nothing
+  offers "exit 0" '{"version":"1.1.0"}'
+  expect "a version that brings the answer back" 1.1.0 0 "version 1.1.0 is installed"
+}
+
+locks() {
+  host
+  offers "exit 0" '{"version":"1.1.0"}'
+  touch "$SANDBOX/locked"
+  expect "a lock held by another installation" 1.0.0 1 "is untouched"
+  rm "$SANDBOX/locked"
+  expect "the lock released" 1.1.0 0 "version 1.1.0 is installed"
+
+  host
+  offers "exit 0" ''
+  touch "$SANDBOX/broken"
+  expect "an installation that stops halfway" 1.0.0 0 "Version 1.0.0 is back"
+
+  host
+  offers "exit 0" ''
+  touch "$SANDBOX/lock-later"
+  expect "a lock during the return" 1.1.0 1 "version 1.0.0 is not back"
+  holds "a return that waits refuses nothing" refused_nothing
+  rm "$SANDBOX/locked"
+  expect "the return after the lock" 1.0.0 0 "Version 1.0.0 is back"
+  holds "the version that waited is refused" grep -qx 1.1.0 "$STATE_DIRECTORY/refused"
+
+  host
+  offers "exit 0" ''
+  touch "$SANDBOX/lock-later"
+  updates 1
+  rm "$SANDBOX/locked"
+  package 1.2.0 "exit 0" '{"version":"1.2.0"}'
+  PATH=$SANDBOX/bin:$PATH dpkg --install "$SANDBOX/releases/bonk-discord_1.2.0_$ARCH.deb" > /dev/null
+  expect "a version installed by hand during the return" 1.2.0 0 "version 1.2.0 is the latest"
+}
+
+cut_installations() {
+  local point
+  for point in "preinst 1.1.0" "postrm 1.0.0"; do
+    host
+    offers "exit 0" '{"version":"1.1.0"}'
+    echo "$point" > "$SANDBOX/cut"
+    updates 1
+    holds "a cut in $point leaves the package half installed" is "half-installed 1.0.0"
+    expect "the run after a cut in $point" 1.1.0 0 "version 1.0.0 is repaired"
+    holds "a cut in $point refuses nothing" refused_nothing
+  done
+
+  host
+  offers "exit 0" '{"version":"1.1.0"}'
+  echo "postrm 1.0.0" > "$SANDBOX/cut"
+  updates 1
+  rm "$STATE_DIRECTORY/pending"
+  expect "a half-installed package without a record" 1.1.0 0 "version 1.0.0 is repaired"
+
+  host
+  offers "exit 0" '{"version":"1.1.0"}'
+  echo configure > "$SANDBOX/cut"
+  updates 1
+  holds "a cut leaves the package unpacked" is "unpacked 1.1.0"
+  unpack_another
+  expect "the run after a cut" 1.1.0 0 "version 1.1.0 is installed"
+  holds "the package of another is not configured" is "unpacked 1.0.0" another
+
+  host
+  offers "exit 0" ''
+  echo "postinst 1.1.0" > "$SANDBOX/cut"
+  updates 1
+  expect "the run after a cut on a mute version" 1.0.0 0 "Version 1.0.0 is back"
+}
+
+unpack_another() {
+  local tree=$SANDBOX/another
+  mkdir -p "$tree/DEBIAN"
+  printf 'Package: another\nVersion: 1.0.0\nArchitecture: all\nMaintainer: test <test@example.invalid>\nDescription: test\n' \
+    > "$tree/DEBIAN/control"
+  dpkg-deb --root-owner-group --build "$tree" "$SANDBOX/another.deb" > /dev/null
+  PATH=$SANDBOX/bin:$PATH dpkg --unpack "$SANDBOX/another.deb" > /dev/null
+}
+
+cut_returns() {
+  local point
+  for point in "preinst 1.0.0" "postrm 1.1.0" "postinst 1.0.0" installed; do
+    host
+    offers "exit 0" ''
+    echo "$point" > "$SANDBOX/cut"
+    updates 1
+    holds "the return is cut in $point" test ! -f "$SANDBOX/cut"
+    expect "the run after a return cut in $point" 1.0.0 0 "Version 1.0.0 is back"
+    holds "a return cut in $point does not install the version again" lacks "(1.1.0) over"
+    holds "a return cut in $point is reported once" alerts 1 "1.1.0 is refused"
+  done
+}
+
+lacks() {
+  ! grep -qF "$1" "$SANDBOX/log"
+}
+
+older_records() {
+  host
+  offers "exit 0" ''
+  PATH=$SANDBOX/bin:$PATH dpkg --install "$SANDBOX/releases/bonk-discord_1.1.0_$ARCH.deb" > /dev/null
+  echo "1.1.0 1.0.0" > "$STATE_DIRECTORY/pending"
+  expect "a record of an earlier updater" 1.0.0 0 "Version 1.0.0 is back"
+
+  host
+  : > "$STATE_DIRECTORY/pending"
+  expect "a record that is empty" 1.0.0 0 "is not readable"
+}
+
+reports() {
+  host
+  touch "$SANDBOX/offline"
+  updates 7
+  holds "seven failures are not reported" nothing_in "$SANDBOX/alerts"
+  updates 1
+  holds "the eighth failure in a row is reported" grep -q "Updates fail: 8" "$SANDBOX/alerts"
+  updates 3
+  holds "the failures are reported once" alerts 1 content
+  rm "$SANDBOX/offline"
+  expect "the network back" 1.0.0 0 "is the latest"
+  holds "a success clears the count" grep -qx 0 "$STATE_DIRECTORY/trouble"
+
+  host
+  offers "exit 0" '{"version":"1.1.0"}'
+  touch "$SANDBOX/offline"
+  updates 7
+  rm "$SANDBOX/offline"
+  echo "postrm 1.0.0" > "$SANDBOX/cut"
+  updates 1
+  touch "$SANDBOX/offline"
+  updates 1
+  holds "a run that is killed counts as a failure" grep -q "Updates fail: 9" "$SANDBOX/alerts"
+
+  host
+  offers "exec /usr/bin/sleep 60" '{"version":"1.1.0"}'
+  echo 7 > "$STATE_DIRECTORY/trouble"
+  PATH=$SANDBOX/bin:$PATH REHEARSAL=2 timeout 1 "$HOST/usr/lib/bonk-discord/update" > "$SANDBOX/log" 2>&1 || true
+  holds "a run that is stopped by its limit is reported" grep -q "Updates fail: 8" "$SANDBOX/alerts"
+}
+
+full_disks() {
+  host
+  touch "$SANDBOX/offline"
+  ln -s /dev/full "$STATE_DIRECTORY/trouble.part"
+  updates 9
+  holds "a full disk is reported once" alerts 1 "Updates fail: 8"
+
+  host
+  offers "exit 1" ''
+  ln -s /dev/full "$STATE_DIRECTORY/refused.part"
+  ln -s /dev/full "$STATE_DIRECTORY/unsent.part"
+  updates 2
+  holds "a refusal on a full disk is reported once" alerts 1 "1.1.0 is refused"
+}
+
+unsent_alerts() {
+  host
+  offers "exit 1" ''
+  touch "$SANDBOX/silent"
+  expect "a refusal that nobody receives" 1.0.0 0 "the alert is not sent"
+  updates 1
+  rm "$SANDBOX/silent"
+  updates 3
+  holds "a refusal is received later, once" alerts 1 "1.1.0 is refused"
+
+  host
+  offers "exit 0" ''
+  rm "$CREDENTIALS_DIRECTORY/alert-url"
+  expect "a host without an address for the alerts" 1.0.0 0 "Version 1.0.0 is back"
+  offers "exit 0" '{"version":"1.1.0"}'
+  : > "$STATE_DIRECTORY/refused"
+  expect "an installation without an address for the alerts" 1.1.0 0 "version 1.1.0 is installed"
+}
+
+for part in releases rehearsals answers mute_hosts locks cut_installations cut_returns older_records reports full_disks unsent_alerts; do
+  "$part"
 done
-case $1 in
-  http://127.0.0.1:9999/ping) cat "$BONK_DISCORD_ROOT/usr/lib/bonk-discord/ping" ;;
-  https://api.github.com/*)
-    [ ! -f "$SANDBOX/offline" ] || exit 6
-    cat "$SANDBOX/releases/${1##*/releases/}" > "$out" ;;
-  https://files.invalid/*) cat "$SANDBOX/releases/${1#https://files.invalid/}" > "$out" ;;
-  *) echo "unexpected address: $1" >&2; exit 6 ;;
-esac
-STUB
-
-package() {
-  local version=$1 check=$2 ping=$3 tree=$SANDBOX/tree
-  rm -rf "$tree"
-  mkdir -p "$tree/DEBIAN" "$tree/usr/lib/bonk-discord" "$tree/usr/share/bonk-discord"
-  printf 'Package: bonk-discord\nVersion: %s\nArchitecture: %s\nMaintainer: test <test@example.invalid>\nDescription: test\n' \
-    "$version" "$ARCH" > "$tree/DEBIAN/control"
-  printf '#!/bin/sh\nexit %s\n' "$check" > "$tree/usr/lib/bonk-discord/bonk-discord"
-  chmod 755 "$tree/usr/lib/bonk-discord/bonk-discord"
-  printf '%s\n' "$ping" > "$tree/usr/lib/bonk-discord/ping"
-  dpkg-deb --root-owner-group --build "$tree" "$SANDBOX/releases/bonk-discord_${version}_$ARCH.deb" > /dev/null
-}
-
-release() {
-  local version=$1 key=$2 folder=$SANDBOX/releases
-  local deb=bonk-discord_${version}_$ARCH.deb
-  mkdir -p "$folder/tags" "$folder/$version"
-  (cd "$folder" && sha256sum "$deb") > "$folder/$version/SHA256SUMS"
-  gpg --batch --yes --quiet --local-user "$key" --armor --detach-sign "$folder/$version/SHA256SUMS"
-  jq -n --arg v "$version" --arg deb "$deb" '{tag_name: ("v" + $v), assets: [
-    {name: "SHA256SUMS", browser_download_url: ("https://files.invalid/" + $v + "/SHA256SUMS")},
-    {name: "SHA256SUMS.asc", browser_download_url: ("https://files.invalid/" + $v + "/SHA256SUMS.asc")},
-    {name: $deb, browser_download_url: ("https://files.invalid/" + $deb)}]}' > "$folder/tags/v$version"
-  cp "$folder/tags/v$version" "$folder/latest"
-}
-
-host() {
-  rm -rf "$HOST" "$STATE_DIRECTORY" "$CACHE_DIRECTORY" "$SANDBOX"/{alerts,locked,offline,cut,broken} "$SANDBOX/releases"/*
-  mkdir -p "$HOST"/{etc/bonk-discord,usr/lib/bonk-discord,usr/share/bonk-discord,var/lib/dpkg/{info,updates}} \
-    "$STATE_DIRECTORY" "$CACHE_DIRECTORY" "$CREDENTIALS_DIRECTORY"
-  touch "$HOST/var/lib/dpkg/status" "$SANDBOX/alerts"
-  echo "https://alerts.invalid" > "$CREDENTIALS_DIRECTORY/alert-url"
-  printf 'listen = "127.0.0.1:9999"\n\n[paths]\nprograms = "/none"\n\n[discord]\nsite = "https://site.invalid"\n' \
-    > "$HOST/etc/bonk-discord/config.toml"
-  cp "$(script common)" "$HOST/usr/lib/bonk-discord/common.sh"
-  gpg --batch --yes --export release@example.invalid > "$HOST/usr/share/bonk-discord/release-key.gpg"
-  package 1.0.0 0 '{"version":"1.0.0"}'
-  release 1.0.0 release@example.invalid
-  PATH=$SANDBOX/bin:$PATH dpkg --install "$SANDBOX/releases/bonk-discord_1.0.0_$ARCH.deb" > /dev/null
-}
-
-update() {
-  PATH=$SANDBOX/bin:$PATH bash "$(script update)" > "$SANDBOX/log" 2>&1
-}
-
-expect() {
-  local name=$1 version=$2 code=$3 said=$4 state code_found=0
-  update || code_found=$?
-  state=$(/usr/bin/dpkg-query --admindir="$HOST/var/lib/dpkg" -W -f '${db:Status-Status} ${Version}' bonk-discord)
-  if [ "$state" = "installed $version" ] && [ "$code_found" -eq "$code" ] && grep -qF "$said" "$SANDBOX/log"; then
-    echo "OK $name"
-  else
-    echo "ERROR $name: $state, code $code_found, expected version $version, code $code, \"$said\"" >&2
-    cat "$SANDBOX/log" >&2
-    FAILED=$((FAILED + 1))
-  fi
-}
-
-holds() {
-  local name=$1
-  shift
-  if "$@"; then echo "OK $name"; else echo "ERROR $name" >&2; FAILED=$((FAILED + 1)); fi
-}
-
-nothing_in() {
-  [ ! -s "$1" ]
-}
-
-is_unpacked() {
-  [ "$(/usr/bin/dpkg-query --admindir="$HOST/var/lib/dpkg" -W -f '${db:Status-Status}' bonk-discord)" = unpacked ]
-}
-
-new_key release@example.invalid
-new_key other@example.invalid
-
-host
-expect "nothing newer" 1.0.0 0 "is the latest"
-package 1.1.0 0 '{"status":"disconnected","version":"1.1.0"}'
-release 1.1.0 release@example.invalid
-expect "a newer release, while discord is down" 1.1.0 0 "version 1.1.0 is installed"
-holds "the previous package is kept" test -f "$CACHE_DIRECTORY/bonk-discord_1.0.0_$ARCH.deb"
-
-host
-package 1.1.0 0 '{"version":"1.1.0"}'
-release 1.1.0 other@example.invalid
-expect "a signature by another key" 1.0.0 1 "signature of its hashes is wrong"
-holds "a wrong signature refuses nothing for good" nothing_in "$STATE_DIRECTORY/refused"
-release 1.1.0 release@example.invalid
-package 1.1.0 0 '{"version":"other"}'
-expect "a package that is not the signed one" 1.0.0 1 "its hash is wrong"
-
-host
-package 1.1.0 1 '{"version":"1.1.0"}'
-release 1.1.0 release@example.invalid
-expect "a rehearsal that fails" 1.0.0 0 "its rehearsal fails"
-expect "a refused version" 1.0.0 0 "was refused before"
-
-host
-package 1.1.0 0 ''
-release 1.1.0 release@example.invalid
-expect "a version that does not answer" 1.0.0 0 "Version 1.0.0 is back"
-holds "the return is reported" grep -q "1.1.0 is refused" "$SANDBOX/alerts"
-
-host
-package 1.1.0 0 '{"version":"1.1.0"}'
-release 1.1.0 release@example.invalid
-touch "$SANDBOX/locked"
-expect "a lock held by another installation" 1.0.0 1 "is untouched"
-rm "$SANDBOX/locked"
-expect "the lock released" 1.1.0 0 "version 1.1.0 is installed"
-
-host
-package 1.1.0 0 '{"version":"1.1.0"}'
-release 1.1.0 release@example.invalid
-touch "$SANDBOX/cut"
-update || true
-holds "a cut leaves the package unpacked" is_unpacked
-expect "the run after a cut" 1.1.0 0 "version 1.1.0 is installed"
-
-host
-package 1.1.0 0 ''
-release 1.1.0 release@example.invalid
-touch "$SANDBOX/cut"
-update || true
-expect "the run after a cut on a mute version" 1.0.0 0 "Version 1.0.0 is back"
-
-host
-package 1.1.0 0 '{"version":"1.1.0"}'
-release 1.1.0 release@example.invalid
-touch "$SANDBOX/broken"
-expect "an installation that stops halfway" 1.0.0 0 "Version 1.0.0 is back"
-
-host
-touch "$SANDBOX/offline"
-for _ in 1 2 3 4 5 6 7; do update || true; done
-holds "seven failures are not reported" nothing_in "$SANDBOX/alerts"
-update || true
-holds "the eighth failure in a row is reported" grep -q "Updates fail: 8" "$SANDBOX/alerts"
-rm "$SANDBOX/offline"
-expect "the network back" 1.0.0 0 "is the latest"
-holds "a success clears the count" grep -qx 0 "$STATE_DIRECTORY/trouble"
-
 [ "$FAILED" -eq 0 ]

@@ -6,18 +6,14 @@ set -euo pipefail
 DEB=$(realpath "${1:?usage: package-test.sh <package>}")
 ROOT=$(git rev-parse --show-toplevel)
 EXAMPLE=d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
-FINGERPRINT=9AF575B75AC36082D9AFACB2829E272862B168CF
+FINGERPRINT=$(< "$ROOT/.github/release-key.txt")
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 dpkg-deb -x "$DEB" "$WORK/root"
-mkdir "$WORK/state" "$WORK/run"
-{
-  sed -e "s/^public_key = .*/public_key = \"$EXAMPLE\"/" -e 's/"0"/"1"/' "$ROOT/deploy/config.example.toml"
-  printf '\n[paths]\nprograms = "%s"\ndata = "%s"\nstate = "%s"\nruntime = "%s"\n' \
-    "$WORK/root/usr/lib/bonk-discord" "$WORK/root/usr/share/bonk-discord" "$WORK/state" "$WORK/run"
-} > "$WORK/config.toml"
-"$WORK/root/usr/lib/bonk-discord/bonk-discord" check --config "$WORK/config.toml"
+mkdir "$WORK/scratch"
+sed -e "s/^public_key = .*/public_key = \"$EXAMPLE\"/" -e 's/"0"/"1"/' "$ROOT/deploy/config.example.toml" > "$WORK/config.toml"
+"$WORK/root/usr/lib/bonk-discord/bonk-discord" check --config "$WORK/config.toml" --tree "$WORK/root" --scratch "$WORK/scratch"
 
 keys=$(gpg --batch --with-colons --show-keys "$WORK/root/usr/share/bonk-discord/release-key.gpg" \
   | awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }')

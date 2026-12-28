@@ -10,6 +10,9 @@ use serde::Deserialize;
 
 use crate::Fault;
 
+const PROGRAMS: &str = "usr/lib/bonk-discord";
+const DATA: &str = "usr/share/bonk-discord";
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct Config {
     pub(crate) listen: SocketAddr,
@@ -36,10 +39,23 @@ impl Default for Paths {
             std::env::var_os(variable).map_or_else(|| otherwise.into(), PathBuf::from)
         };
         Self {
-            programs: "/usr/lib/bonk-discord".into(),
-            data: "/usr/share/bonk-discord".into(),
+            programs: Path::new("/").join(PROGRAMS),
+            data: Path::new("/").join(DATA),
             state: from("STATE_DIRECTORY", "/var/lib/bonk-discord"),
             runtime: from("RUNTIME_DIRECTORY", "/run/bonk-discord"),
+        }
+    }
+}
+
+impl Paths {
+    pub(crate) fn replace(&mut self, tree: Option<PathBuf>, scratch: Option<PathBuf>) {
+        if let Some(tree) = tree {
+            self.programs = tree.join(PROGRAMS);
+            self.data = tree.join(DATA);
+        }
+        if let Some(scratch) = scratch {
+            self.runtime.clone_from(&scratch);
+            self.state = scratch;
         }
     }
 }
@@ -59,6 +75,11 @@ impl Config {
             .check()
             .map_err(|error| format!("{}: {error}", path.display()))?;
         Ok(config)
+    }
+
+    pub(crate) fn addresses(&self) -> String {
+        let (listen, site) = (self.listen, &self.discord.site);
+        format!("local http://{listen}/ping\npublic {site}/ping\n")
     }
 }
 
