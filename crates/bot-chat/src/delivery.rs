@@ -9,11 +9,12 @@ use bot_core::moment;
 use bot_github::Release;
 use bot_store::{Due, Subscription};
 use bot_text::Language;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use twilight_model::http::attachment::Attachment;
 use twilight_model::id::Id;
+use twilight_model::id::marker::ChannelMarker;
 
 use crate::announce;
 use crate::bot::Bot;
@@ -21,11 +22,8 @@ use crate::digest;
 use crate::refused::{Failure, failure};
 use crate::text;
 
-const DAY: u64 = 24 * 3600;
-const WEEK: u64 = 7 * DAY;
-const LASTING_MINUTES: u64 = 10;
 const BATCH: usize = 200;
-const AT_ONCE: usize = 10;
+pub(crate) const AT_ONCE: usize = 10;
 const MAX_TRIES: u64 = 26;
 const MAX_REFUSALS: u64 = 3;
 const LONGEST_WAIT: u64 = 3600;
@@ -54,6 +52,11 @@ impl Topic {
     pub(crate) fn named(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|topic| topic.id() == id)
     }
+
+    fn of(event: &str) -> Option<(Self, &str)> {
+        let (id, about) = event.split_once(' ')?;
+        Some((Self::named(id)?, about))
+    }
 }
 
 pub(crate) struct Message {
@@ -62,7 +65,7 @@ pub(crate) struct Message {
     notifies: bool,
 }
 
-fn concerned<'a>(publication: &'a Publication, filters: &[Filter]) -> Vec<&'a Change> {
+pub(crate) fn concerned<'a>(publication: &'a Publication, filters: &[Filter]) -> Vec<&'a Change> {
     let all = publication.changes.iter();
     let wanted =
         |change: &&Change| filters.is_empty() || filters.iter().any(|f| f.concerns(change));
@@ -78,88 +81,14 @@ impl Bot {
             .unwrap_or_default()
     }
 
-    pub fn plan(&self) {
-        let now = moment::now();
-        let new = self.plan_catalog(now) + self.plan_release(now) + self.plan_incidents(now);
-        if new > 0 {
-            tracing::info!(new, "announcements are planned");
-            self.mail.notify_one();
-        }
-    }
-
-    fn plan_catalog(&self, now: u64) -> usize {
-        let history = self.knowledge.history();
-        let recent = history.iter().filter(|known| known.sequence + DAY >= now);
-        let recent: Vec<&Publication> = recent.collect();
-        let mut new = 0;
-        for listener in self.store.listeners(Topic::Catalog.id()) {
-            let filters = Filter::decode(&listener.filter);
-            for publication in recent
-                .iter()
-                .filter(|known| known.sequence > listener.since)
-            {
-                if !concerned(publication, &filters).is_empty() {
-                    let event = format!("catalog {}", publication.sequence);
-                    new += usize::from(self.store.enqueue(&event, listener.id, now));
-                }
-            }
-        }
-        new
-    }
-
-    fn plan_release(&self, now: u64) -> usize {
-        let Some(release) = self.knowledge.release() else {
-            return 0;
-        };
-        let published = release.published();
-        if published + WEEK < now {
-            return 0;
-        }
-        let event = format!("release {}", release.tag_name);
-        let listeners = self.store.listeners(Topic::Release.id());
-        let listeners = listeners.iter().filter(|known| published > known.since);
-        listeners
-            .filter(|known| self.store.enqueue(&event, known.id, now))
-            .count()
-    }
-
-    fn plan_incidents(&self, now: u64) -> usize {
-        let minute = now / 60;
-        let health = self.store.health();
-        let mut events = Vec::new();
-        for incident in health.incidents() {
-            let end = incident.ended.unwrap_or(minute);
-            let lasting = end.saturating_sub(incident.started) >= LASTING_MINUTES;
-            if lasting && end * 60 + DAY >= now {
-                let state = if incident.ended.is_some() {
-                    "closed"
-                } else {
-                    "open"
-                };
-                let name = format!(
-                    "incident {} {} {state}",
-                    incident.component, incident.started
-                );
-                events.push((name, end * 60));
-            }
-        }
-        let mut new = 0;
-        for listener in self.store.listeners(Topic::Incident.id()) {
-            for (event, _) in events.iter().filter(|(_, at)| *at > listener.since) {
-                new += usize::from(self.store.enqueue(event, listener.id, now));
-            }
-        }
-        new
-    }
-
     fn compose(
         &self,
         event: &str,
         subscription: &Subscription,
         language: Language,
     ) -> Option<Message> {
-        let (topic, about) = event.split_once(' ')?;
-        match Topic::named(topic)? {
+        let (topic, about) = Topic::of(event)?;
+        match topic {
             Topic::Catalog => self.compose_publication(about.parse().ok()?, subscription, language),
             Topic::Release => {
                 let release = self.knowledge.release();
@@ -222,8 +151,13 @@ impl Bot {
         })
     }
 
+    fn is_ready(&self, event: &str) -> bool {
+        let topic = Topic::of(event).map(|(topic, _)| topic);
+        topic != Some(Topic::Release) || self.knowledge.release().is_some()
+    }
+
     pub async fn deliver(self: &Arc<Self>, now: u64) -> usize {
-        let due = self.store.due(now, BATCH);
+        let due = self.store.due(now, BATCH, |event| self.is_ready(event));
         let count = due.len();
         let turns = Arc::new(Semaphore::new(AT_ONCE));
         let mut tasks = JoinSet::new();
@@ -310,13 +244,24 @@ impl Bot {
             .map(|_| json!({"id": 1, "filename": FILE}))
             .collect();
         let body = json!({"content": content, "flags": 4, "attachments": listed,
-            "allowed_mentions": {"parse": [], "roles": roles},
-            "nonce": once.to_string(), "enforce_nonce": true});
+            "allowed_mentions": {"parse": [], "roles": roles}});
+        match Id::new_checked(channel) {
+            Some(channel) => self.post_once(channel, body, &files, once).await,
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) async fn post_once(
+        &self,
+        channel: Id<ChannelMarker>,
+        mut body: Value,
+        files: &[Attachment],
+        once: u64,
+    ) -> Result<(), twilight_http::Error> {
+        body["nonce"] = json!(once.to_string());
+        body["enforce_nonce"] = json!(true);
         let body = body.to_string();
-        let Some(channel) = Id::new_checked(channel) else {
-            return Ok(());
-        };
-        let request = self.http.create_message(channel).attachments(&files);
+        let request = self.http.create_message(channel).attachments(files);
         request.payload_json(body.as_bytes()).await.map(|_| ())
     }
 
@@ -361,8 +306,8 @@ fn release_text(release: &Release) -> String {
     format!("{}\n<{}>", announce::describe(release), release.html_url)
 }
 
-fn once(event: &str, subscription: u64) -> u64 {
+pub(crate) fn once(event: &str, reader: u64) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (event, subscription).hash(&mut hasher);
+    (event, reader).hash(&mut hasher);
     hasher.finish()
 }

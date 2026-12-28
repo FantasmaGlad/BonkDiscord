@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use bot_catalog::{Catalog, Change, Publication, changes};
+use bot_catalog::{Catalog, Change, History, Publication, changes};
 use bot_knowledge::ReadError;
 use bot_store::Recorded;
 
 use crate::bot::Bot;
-use bot_core::moment;
 
 const RECENT: u64 = 24 * 3600;
+
+pub(crate) fn is_recent(at: u64, now: u64) -> bool {
+    at + RECENT >= now
+}
+
+pub(crate) fn recent(history: &History, now: u64) -> Vec<&Publication> {
+    let all = history.iter();
+    all.filter(|known| is_recent(known.sequence, now)).collect()
+}
 
 impl Bot {
     pub fn restore_catalog(&self) {
@@ -34,10 +42,10 @@ impl Bot {
         if new.sequence() <= old.sequence() {
             return Ok(false);
         }
-        let found = if old.sequence() == 0 {
-            Vec::new()
-        } else {
+        let found = if old.is_loaded() {
             changes(&old, &new)
+        } else {
+            Vec::new()
         };
         let sequence = new.sequence();
         tracing::info!(
@@ -64,15 +72,6 @@ impl Bot {
             });
         }
         Ok(true)
-    }
-
-    pub async fn announce_catalog(&self) {
-        self.plan();
-        let oldest = moment::now().saturating_sub(RECENT);
-        let history = self.knowledge.history();
-        let recent = history.iter().filter(|known| known.sequence >= oldest);
-        let recent: Vec<&Publication> = recent.collect();
-        self.notify_followers(&recent).await;
     }
 
     pub(crate) fn publication_page(&self, sequence: u64) -> String {

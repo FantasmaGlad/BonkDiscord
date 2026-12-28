@@ -205,12 +205,13 @@ async fn save(ask: &Ask, mut draft: Subscription) -> Reply {
     if store.server_language(draft.server).is_none() {
         store.set_server_language(draft.server, language(ask).id());
     }
-    if draft.id == 0 || draft.paused.is_some() {
-        draft.since = moment::now();
+    let now = moment::now();
+    if draft.id == 0 {
+        draft.since = now;
     }
     (draft.refused, draft.paused) = (0, None);
     let role = draft.role.filter(|_| !notifies).map(screens::role);
-    store.save_subscription(draft);
+    store.save_subscription(draft, now);
     ask.bot.drafts.drop(ask);
     let mut notice = ask.text("draft.saved").to_owned();
     if let Some(role) = role {

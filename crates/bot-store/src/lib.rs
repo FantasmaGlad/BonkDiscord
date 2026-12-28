@@ -4,6 +4,7 @@
 mod database;
 mod follow;
 mod health;
+mod outbox;
 mod server;
 mod tables;
 mod usage;
@@ -18,7 +19,8 @@ use std::thread::JoinHandle;
 pub use database::StoreError;
 pub use follow::Follow;
 pub use health::{Health, Incident};
-pub use server::{Due, Subscription};
+pub use outbox::Due;
+pub use server::Subscription;
 pub use usage::Usage;
 
 use database::Database;
@@ -134,7 +136,6 @@ impl Store {
         let recent = |known: &Incident| known.ended.is_none_or(|ended| ended >= oldest);
         state.health.incidents.retain(recent);
         server::tidy(&mut state, hour);
-        drop(state);
         self.write(Write::Prune(hour));
         self.write(Write::Mark {
             name: tables::TIDIED,

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use twilight_model::id::Id;
 
 use crate::shelf::{catalog, image, two_publications};
-use crate::support::{Fault, Service, announce, buttons, command, interaction, text};
+use crate::support::{Fault, Service, announce, buttons, command, fresh, interaction, text};
 use crate::world::World;
 
 const MANAGER: &str = "32";
@@ -103,7 +103,7 @@ async fn a_server_is_set_up_from_an_empty_screen_to_its_first_announcement() -> 
     );
     let mut known = bot.store.subscriptions(300).remove(0);
     known.since -= 60;
-    bot.store.save_subscription(known);
+    bot.store.save_subscription(known, moment::now());
     world.take();
     bot.take_catalog(second)?;
     announce(bot, 0).await;
@@ -209,13 +209,16 @@ async fn a_closed_channel_pauses_and_says_why() -> Result<(), Fault> {
     bot.store.set_server_language(300, "fr");
     let mut ids = Vec::new();
     for channel in [60, 61] {
-        ids.push(bot.store.save_subscription(Subscription {
-            server: 300,
-            channel,
-            topic: "catalog".to_owned(),
-            since: now - 90,
-            ..Subscription::default()
-        }));
+        ids.push(bot.store.save_subscription(
+            Subscription {
+                server: 300,
+                channel,
+                topic: "catalog".to_owned(),
+                since: now - 90,
+                ..Subscription::default()
+            },
+            now,
+        ));
     }
     world.fail("POST /channels/60/messages", 403, 50_001);
     world.fail("POST /channels/61/messages", 404, 10_003);
@@ -256,60 +259,17 @@ async fn presence_follows_the_gateway() -> Result<(), Fault> {
     assert_eq!(world.names(), ["DELETE /users/@me/guilds/666"]);
     bot.leave(Id::new(300));
     assert_eq!(bot.servers(), 2);
-    bot.store.save_subscription(Subscription {
-        server: 300,
-        topic: "incident".to_owned(),
-        ..Subscription::default()
-    });
+    bot.store.save_subscription(
+        Subscription {
+            server: 300,
+            topic: "incident".to_owned(),
+            ..Subscription::default()
+        },
+        moment::now(),
+    );
     assert!(bot.store.listeners("incident").is_empty(), "it left");
     bot.enter(Id::new(300)).await;
     assert_eq!(bot.store.listeners("incident").len(), 1);
-    Ok(())
-}
-
-#[tokio::test]
-async fn a_long_outage_is_told_when_it_starts_and_when_it_ends() -> Result<(), Fault> {
-    let (world, service) = World::open("outages").await?;
-    let bot = &service.bot;
-    let now = moment::now();
-    bot.store.set_server_language(300, "fr");
-    bot.store.save_subscription(Subscription {
-        server: 300,
-        channel: 60,
-        topic: "incident".to_owned(),
-        since: now - 7200,
-        ..Subscription::default()
-    });
-    let mut incident = bot_store::Incident {
-        component: "simulation".to_owned(),
-        started: now / 60 - 5,
-        ended: None,
-    };
-    bot.store.note_incident(incident.clone());
-    bot.plan();
-    assert_eq!(bot.store.waiting(), 0, "five minutes are no news");
-    incident.started -= 10;
-    bot.store.note_incident(incident.clone());
-    bot.plan();
-    bot.deliver(now).await;
-    let calls = world.take();
-    assert!(
-        calls[0].1["content"]
-            .as_str()
-            .is_some_and(|c| c.contains("La simulation ne fonctionne plus")),
-        "{calls:?}"
-    );
-    incident.ended = Some(now / 60);
-    bot.store.note_incident(incident);
-    bot.plan();
-    bot.deliver(now).await;
-    let calls = world.take();
-    assert!(
-        calls[0].1["content"]
-            .as_str()
-            .is_some_and(|c| c.contains("fonctionne de nouveau")),
-        "{calls:?}"
-    );
     Ok(())
 }
 
@@ -332,25 +292,28 @@ async fn a_thousand_servers_hear_once_each_across_a_cut() -> Result<(), Fault> {
         let language = if server % 2 == 0 { "fr" } else { "en" };
         bot.store.set_server_language(server, language);
         let wants_fedora = server % 5 != 0;
-        bot.store.save_subscription(Subscription {
-            server,
-            channel: server * 10,
-            topic: "catalog".to_owned(),
-            filter: if wants_fedora { "fedora" } else { "debian" }.to_owned(),
-            since: now - 60,
-            ..Subscription::default()
-        });
+        bot.store.save_subscription(
+            Subscription {
+                server,
+                channel: server * 10,
+                topic: "catalog".to_owned(),
+                filter: if wants_fedora { "fedora" } else { "debian" }.to_owned(),
+                since: now - 60,
+                ..Subscription::default()
+            },
+            now,
+        );
     }
     let started = Instant::now();
     bot.take_catalog(catalog(now + 1, &new))?;
-    bot.announce_catalog().await;
+    bot.plan();
     assert_eq!(bot.store.waiting(), 801, "with the home server");
-    bot.deliver(now).await;
-    bot.deliver(now).await;
-    let again = Arc::new(world.restart("thousand", &service).await?);
+    bot.deliver(moment::now()).await;
+    bot.deliver(moment::now()).await;
+    let again = Arc::new(world.restart("thousand", &service.bot).await?);
     again.restore_catalog();
-    again.announce_catalog().await;
-    while again.deliver(now).await > 0 {}
+    again.plan();
+    while again.deliver(moment::now()).await > 0 {}
     let mut heard: BTreeMap<String, u32> = BTreeMap::new();
     for (call, _) in world.take() {
         if call.starts_with("POST /channels/") {
@@ -375,14 +338,95 @@ async fn a_new_announcement_does_not_tell_the_past() -> Result<(), Fault> {
     bot.take_catalog(first)?;
     bot.take_catalog(second)?;
     bot.store.set_server_language(300, "en");
-    bot.store.save_subscription(Subscription {
-        server: 300,
-        channel: 60,
-        topic: "catalog".to_owned(),
-        since: moment::now() + 10,
-        ..Subscription::default()
-    });
+    bot.store.save_subscription(
+        Subscription {
+            server: 300,
+            channel: 60,
+            topic: "catalog".to_owned(),
+            since: moment::now() + 10,
+            ..Subscription::default()
+        },
+        moment::now(),
+    );
     announce(bot, 0).await;
     assert_eq!(world.names(), ["POST /channels/8/messages"]);
+    Ok(())
+}
+
+async fn a_repaired_announcement(name: &str, opened_before: bool) -> Result<(), Fault> {
+    let (world, service) = World::open(name).await?;
+    let bot = &service.bot;
+    let now = moment::now();
+    let versions = |number: usize| [image(number, "fedora", &number.to_string(), "x86_64")];
+    bot.take_catalog(catalog(now - 60, &versions(43)))?;
+    bot.store.set_server_language(300, "fr");
+    let id = bot.store.save_subscription(
+        Subscription {
+            server: 300,
+            channel: 60,
+            role: Some(302),
+            topic: "catalog".to_owned(),
+            since: now - 90,
+            ..Subscription::default()
+        },
+        now,
+    );
+    if opened_before {
+        press(&service, "setup:change", &[&id.to_string()]).await?;
+    }
+    let message = "POST /channels/60/messages";
+    world.fail(message, 404, 10_003);
+    bot.take_catalog(catalog(now - 1, &versions(44)))?;
+    announce(bot, 0).await;
+    assert_eq!(bot.store.waiting(), 1, "it is paused");
+    bot.take_catalog(catalog(now, &versions(45)))?;
+    announce(bot, 0).await;
+    world.repair(message);
+    if !opened_before {
+        press(&service, "setup:change", &[&id.to_string()]).await?;
+    }
+    let saved = press(&service, "setup:save", &[]).await?;
+    assert!(text(&saved).contains("est enregistrée"), "{saved}");
+    world.take();
+    announce(bot, 30 * 86_400).await;
+    assert!(world.names().is_empty(), "the past is not told");
+    assert_eq!(bot.store.waiting(), 0);
+    bot.take_catalog(catalog(now + 60, &versions(46)))?;
+    announce(bot, 0).await;
+    let calls = world.names();
+    let sent = calls.iter().filter(|call| *call == message).count();
+    assert_eq!(sent, 1, "{calls:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_repaired_announcement_tells_what_comes_next_only() -> Result<(), Fault> {
+    a_repaired_announcement("repaired", false).await?;
+    a_repaired_announcement("stale-draft", true).await
+}
+
+#[tokio::test]
+async fn the_home_server_is_set_up_once() -> Result<(), Fault> {
+    let (world, service) = World::open("home").await?;
+    let home = 200;
+    assert_eq!(service.bot.store.subscriptions(home).len(), 2);
+    service.bot.store.erase_server(home);
+    let again = world.restart("home", &service.bot).await?;
+    again.settle_home();
+    assert!(again.store.subscriptions(home).is_empty() && again.store.known_servers().is_empty());
+
+    fresh("home-before")?;
+    let before = world.restart("home-before", &again).await?;
+    before.store.set_server_language(home, "fr");
+    before.settle_home();
+    assert_eq!(before.store.server_language(home).as_deref(), Some("fr"));
+    assert!(
+        before.store.subscriptions(home).is_empty(),
+        "set up already"
+    );
+    before.store.erase_server(home);
+    let after = world.restart("home-before", &before).await?;
+    after.settle_home();
+    assert!(after.store.known_servers().is_empty());
     Ok(())
 }

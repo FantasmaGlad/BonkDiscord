@@ -9,6 +9,7 @@ use bot_catalog::{SOURCE, published, read};
 use bot_chat::Bot;
 use bot_core::{Component, moment};
 use bot_knowledge::{Bonk, ReadError};
+use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tokio::time::MissedTickBehavior;
 
@@ -32,7 +33,10 @@ pub(crate) fn start(
     copies: PathBuf,
 ) {
     let (bots, pulses) = (|| Arc::clone(bot), || Arc::clone(pulse));
-    tasks.spawn(follow_catalog(bots(), bonk, pulses()));
+    let published = Arc::new(Notify::new());
+    let heard = Arc::clone(&published);
+    tasks.spawn(follow_catalog(bots(), bonk, pulses(), published));
+    tasks.spawn(tell_followers(bots(), pulses(), heard));
     tasks.spawn(follow_github(bots(), pulses()));
     tasks.spawn(watch_simulation(bots(), pulses()));
     tasks.spawn(beat(bots(), pulses()));
@@ -50,7 +54,12 @@ pub(crate) async fn register(bot: Arc<Bot>) {
     tracing::info!("commands registered");
 }
 
-async fn follow_catalog(bot: Arc<Bot>, bonk: Bonk, pulse: Arc<Pulse>) -> &'static str {
+async fn follow_catalog(
+    bot: Arc<Bot>,
+    bonk: Bonk,
+    pulse: Arc<Pulse>,
+    published: Arc<Notify>,
+) -> &'static str {
     let mut seen = None;
     loop {
         let read = refresh_catalog(&bot, &bonk, &mut seen).await;
@@ -60,12 +69,21 @@ async fn follow_catalog(bot: Arc<Bot>, bonk: Bonk, pulse: Arc<Pulse>) -> &'stati
         let now = moment::now();
         let works = read.is_ok() && bot.knowledge.catalog().expires() > now;
         bot.checks.note(Component::Catalog, works, now / 60);
-        bot.announce_catalog().await;
+        bot.plan();
+        published.notify_one();
         pulse.beat("catalog");
         tokio::select! {
             () = tokio::time::sleep(CATALOG_PERIOD) => {}
             () = bot.catalog_due.notified() => {}
         }
+    }
+}
+
+async fn tell_followers(bot: Arc<Bot>, pulse: Arc<Pulse>, published: Arc<Notify>) -> &'static str {
+    loop {
+        published.notified().await;
+        pulse.beat("followers");
+        bot.tell_followers(|| pulse.beat("followers")).await;
     }
 }
 

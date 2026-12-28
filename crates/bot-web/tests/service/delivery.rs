@@ -190,7 +190,7 @@ async fn the_kept_catalog_and_its_history_come_back() -> Result<(), Fault> {
     service.bot.take_catalog(second.clone())?;
     announce(&service.bot, 0).await;
     world.take();
-    let again = world.restart("kept", &service).await?;
+    let again = world.restart("kept", &service.bot).await?;
     again.restore_catalog();
     assert_eq!(again.knowledge.history().len(), 1);
     assert!(!again.take_catalog(second)?, "known already");
