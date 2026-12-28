@@ -65,11 +65,17 @@ impl Bot {
     }
 
     pub fn settle_home(&self) {
-        let home = self.settings.guild.get();
-        if self.store.server_language(home).is_some() {
+        if self.store.has_home() {
             return;
         }
-        self.store.set_server_language(home, Language::ENGLISH.id());
+        let (home, now) = (self.settings.guild.get(), moment::now());
+        if self.store.server_language(home).is_none() {
+            self.set_up_home(home, now);
+        }
+        self.store.note_home(now / 60);
+    }
+
+    fn set_up_home(&self, home: u64, now: u64) {
         let (channels, roles) = (&self.settings.channels, &self.settings.roles);
         let known = [
             (
@@ -81,15 +87,18 @@ impl Bot {
         ];
         for (topic, channel, role) in known {
             if let Some(channel) = channel {
-                self.store.save_subscription(Subscription {
+                let new = Subscription {
                     server: home,
                     topic: topic.id().to_owned(),
                     channel: channel.get(),
                     role: role.map(Id::get),
-                    since: moment::now(),
+                    since: now,
                     ..Subscription::default()
-                });
+                };
+                self.store.save_subscription(new, now);
             }
         }
+        let language = Language::ENGLISH.id();
+        self.store.set_server_language(home, language);
     }
 }

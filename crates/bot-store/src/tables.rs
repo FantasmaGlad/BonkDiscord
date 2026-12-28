@@ -131,7 +131,7 @@ fn usage(connection: &Connection) -> rusqlite::Result<Usage> {
     ))
 }
 
-fn mark(connection: &Connection, name: &str) -> rusqlite::Result<Option<u64>> {
+pub(crate) fn mark(connection: &Connection, name: &str) -> rusqlite::Result<Option<u64>> {
     connection
         .prepare("SELECT minute FROM marks WHERE name = ?1")?
         .query_map([name], |row| row.get(0))?

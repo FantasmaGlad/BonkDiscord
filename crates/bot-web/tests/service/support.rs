@@ -20,6 +20,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+use crate::world::repeats_an_id;
+
 pub type Fault = Box<dyn Error + Send + Sync>;
 
 pub const GUILD: &str = "200";
@@ -65,6 +67,14 @@ fn folder(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 
+pub fn fresh(name: &str) -> Result<(), Fault> {
+    let folder = folder(name);
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder)?;
+    }
+    Ok(std::fs::create_dir_all(&folder)?)
+}
+
 fn simulator(folder: &Path) -> Result<Simulator, Fault> {
     let machines = Machines::load(&data("machines"))?;
     let sandbox = Sandbox::prepare(
@@ -107,11 +117,7 @@ pub async fn service_with(
     http: twilight_http::Client,
     github: &str,
 ) -> Result<Service, Fault> {
-    let folder = folder(name);
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder)?;
-    }
-    std::fs::create_dir_all(&folder)?;
+    fresh(name)?;
     let bot = Arc::new(bot(name, http, github).await?);
     bot.settle_home();
     let key = SigningKey::from_bytes(&[7; 32]);
@@ -134,7 +140,8 @@ pub async fn service_with(
 }
 
 pub async fn announce(bot: &Arc<Bot>, later: u64) {
-    bot.announce_catalog().await;
+    bot.plan();
+    bot.tell_followers(|| {}).await;
     bot.deliver(moment::now() + later).await;
 }
 
@@ -215,7 +222,11 @@ impl Service {
         if status != StatusCode::OK {
             return Err(format!("{status}: {body}").into());
         }
-        Ok(serde_json::from_str(&body)?)
+        let answer: Value = serde_json::from_str(&body)?;
+        if repeats_an_id(&answer["data"]) {
+            return Err(format!("two components share an identifier: {body}").into());
+        }
+        Ok(answer)
     }
 }
 

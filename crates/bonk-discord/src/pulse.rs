@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use crate::supervisor::{notify, watchdog};
 
-const LIMITS: [(&str, Duration); 5] = [
+const LIMITS: [(&str, Duration); 6] = [
     ("catalog", Duration::from_secs(20 * 60)),
+    ("followers", Duration::from_secs(20 * 60)),
     ("github", Duration::from_secs(90 * 60)),
     ("simulation", Duration::from_secs(20 * 60)),
     ("delivery", Duration::from_secs(20 * 60)),

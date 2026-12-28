@@ -24,7 +24,26 @@ struct Inner {
     github: Vec<(String, Value)>,
     failing: Vec<(String, u16, u64)>,
     slow: Option<Duration>,
+    slow_messages: Option<Duration>,
+    answering: usize,
+    busiest: usize,
     address: String,
+}
+
+fn collect_ids<'a>(part: &'a Value, found: &mut Vec<&'a str>) {
+    found.extend(part["custom_id"].as_str());
+    for inside in part["components"].as_array().into_iter().flatten() {
+        collect_ids(inside, found);
+    }
+}
+
+pub fn repeats_an_id(message: &Value) -> bool {
+    let mut found = Vec::new();
+    collect_ids(message, &mut found);
+    let all = found.len();
+    found.sort_unstable();
+    found.dedup();
+    found.len() < all
 }
 
 impl World {
@@ -39,8 +58,8 @@ impl World {
         Ok((world, service))
     }
 
-    pub async fn restart(&self, name: &str, service: &Service) -> Result<Bot, Fault> {
-        service.bot.store.close();
+    pub async fn restart(&self, name: &str, old: &Bot) -> Result<Bot, Fault> {
+        old.store.close();
         bot(name, self.discord(), &self.github_address()).await
     }
 
@@ -80,6 +99,14 @@ impl World {
         self.with(|inner| inner.slow = Some(delay));
     }
 
+    pub fn slow_messages(&self, delay: Duration) {
+        self.with(|inner| (inner.slow_messages, inner.busiest) = (Some(delay), 0));
+    }
+
+    pub fn busiest(&self) -> usize {
+        self.with(|inner| inner.busiest)
+    }
+
     pub fn take(&self) -> Vec<(String, Value)> {
         self.with(|inner| std::mem::take(&mut inner.calls))
     }
@@ -113,17 +140,34 @@ async fn answer(State(world): State<World>, method: Method, uri: Uri, body: Byte
     let call = format!("{method} {path}");
     let sent = serde_json::from_slice(&body)
         .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
+    let repeats = repeats_an_id(&sent);
     let failure = world.with(|inner| {
         inner.calls.push((call.clone(), sent));
         let mut failing = inner.failing.iter();
-        failing.find(|(known, _, _)| *known == call).cloned()
+        let failure = failing.find(|(known, _, _)| *known == call).cloned();
+        failure.or_else(|| repeats.then(|| (call.clone(), 400, 50_035)))
     });
+    if call.ends_with("/messages") {
+        linger(&world).await;
+    }
     if let Some((_, status, code)) = failure {
         let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         let error = json!({"code": code, "message": "refused"});
         return (status, axum::Json(error)).into_response();
     }
     discord(&method, path)
+}
+
+async fn linger(world: &World) {
+    let delay = world.with(|inner| {
+        inner.answering += 1;
+        inner.busiest = inner.busiest.max(inner.answering);
+        inner.slow_messages
+    });
+    if let Some(delay) = delay {
+        tokio::time::sleep(delay).await;
+    }
+    world.with(|inner| inner.answering -= 1);
 }
 
 fn discord(method: &Method, path: &str) -> Response {

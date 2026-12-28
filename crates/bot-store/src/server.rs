@@ -5,11 +5,13 @@ use std::collections::BTreeMap;
 
 use rusqlite::{Connection, Transaction, params};
 
-use crate::tables::{Applied, Write, run};
+use crate::outbox::{Delivery, Outbox};
+use crate::tables::{Applied, Write, mark, run};
 use crate::{State, Store};
 
 const KEPT_LEFT_HOURS: u64 = 30 * 24;
 const KEPT_DONE_SECONDS: u64 = 8 * 24 * 3600;
+const HOME: &str = "home";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Subscription {
@@ -30,20 +32,13 @@ pub(crate) struct Server {
     pub(crate) left: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Delivery {
-    pub(crate) tries: u64,
-    pub(crate) next: u64,
-    pub(crate) done: bool,
-}
-
-pub(crate) type Outbox = BTreeMap<(String, u64), Delivery>;
-
 #[derive(Default)]
 pub(crate) struct Servers {
     pub(crate) known: BTreeMap<u64, Server>,
     pub(crate) subscriptions: BTreeMap<u64, Subscription>,
     pub(crate) outbox: Outbox,
+    last_subscription: u64,
+    has_home: bool,
 }
 
 pub(crate) enum ServerWrite {
@@ -54,15 +49,8 @@ pub(crate) enum ServerWrite {
     Queue(String, u64, Delivery),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Due {
-    pub event: String,
-    pub subscription: Subscription,
-    pub tries: u64,
-}
-
 impl Store {
-    fn send(&self, write: ServerWrite) {
+    pub(crate) fn send(&self, write: ServerWrite) {
         self.write(Write::Server(write));
     }
 
@@ -78,7 +66,8 @@ impl Store {
             language: language.to_owned(),
             left: None,
         };
-        self.state().servers.known.insert(server, known.clone());
+        let mut state = self.state();
+        state.servers.known.insert(server, known.clone());
         self.send(ServerWrite::Known(server, known));
     }
 
@@ -91,9 +80,18 @@ impl Store {
             return;
         }
         known.left = left;
-        let known = known.clone();
-        drop(state);
-        self.send(ServerWrite::Known(server, known));
+        self.send(ServerWrite::Known(server, known.clone()));
+    }
+
+    #[must_use]
+    pub fn has_home(&self) -> bool {
+        self.state().servers.has_home
+    }
+
+    pub fn note_home(&self, minute: u64) {
+        let mut state = self.state();
+        state.servers.has_home = true;
+        self.write(Write::Mark { name: HOME, minute });
     }
 
     #[must_use]
@@ -104,7 +102,6 @@ impl Store {
     pub fn erase_server(&self, server: u64) {
         let mut state = self.state();
         forget(&mut state, server);
-        drop(state);
         self.send(ServerWrite::Forget(server));
     }
 
@@ -135,16 +132,22 @@ impl Store {
             .collect()
     }
 
-    pub fn save_subscription(&self, mut new: Subscription) -> u64 {
+    pub fn save_subscription(&self, mut new: Subscription, now: u64) -> u64 {
         let mut state = self.state();
-        let all = &mut state.servers.subscriptions;
-        let is_own = |known: &Subscription| known.server == new.server;
-        if !all.get(&new.id).is_some_and(is_own) {
-            new.id = all.keys().next_back().map_or(1, |last| last + 1);
+        let servers = &mut state.servers;
+        let known = servers.subscriptions.get(&new.id);
+        let known = known.filter(|known| known.server == new.server);
+        let starts_over = new.id != 0 && known.is_none_or(|known| known.paused.is_some());
+        if known.is_none() {
+            servers.last_subscription += 1;
+            new.id = servers.last_subscription;
         }
-        all.insert(new.id, new.clone());
-        drop(state);
+        if starts_over {
+            new.since = now;
+            self.settle_all(&mut servers.outbox, new.id, now);
+        }
         let id = new.id;
+        servers.subscriptions.insert(id, new.clone());
         self.send(ServerWrite::Save(Box::new(new)));
         id
     }
@@ -156,9 +159,7 @@ impl Store {
         };
         known.refused = refused;
         known.paused = paused.map(str::to_owned);
-        let known = known.clone();
-        drop(state);
-        self.send(ServerWrite::Save(Box::new(known)));
+        self.send(ServerWrite::Save(Box::new(known.clone())));
     }
 
     pub fn remove_subscription(&self, server: u64, id: u64) {
@@ -169,76 +170,7 @@ impl Store {
         }
         all.remove(&id);
         state.servers.outbox.retain(|(_, known), _| *known != id);
-        drop(state);
         self.send(ServerWrite::Remove(id));
-    }
-
-    pub fn enqueue(&self, event: &str, subscription: u64, now: u64) -> bool {
-        let key = (event.to_owned(), subscription);
-        let mut state = self.state();
-        if state.servers.outbox.contains_key(&key) {
-            return false;
-        }
-        let delivery = Delivery {
-            tries: 0,
-            next: now,
-            done: false,
-        };
-        state.servers.outbox.insert(key, delivery);
-        drop(state);
-        self.send(ServerWrite::Queue(event.to_owned(), subscription, delivery));
-        true
-    }
-
-    #[must_use]
-    pub fn due(&self, now: u64, limit: usize) -> Vec<Due> {
-        let state = self.state();
-        let waiting = state.servers.outbox.iter();
-        let waiting = waiting.filter(|(_, delivery)| !delivery.done && delivery.next <= now);
-        waiting
-            .filter_map(|((event, id), delivery)| {
-                let subscription = state.servers.subscriptions.get(id)?.clone();
-                subscription.paused.is_none().then(|| Due {
-                    event: event.clone(),
-                    subscription,
-                    tries: delivery.tries,
-                })
-            })
-            .take(limit)
-            .collect()
-    }
-
-    pub fn settle(&self, event: &str, subscription: u64, now: u64) {
-        self.update(event, subscription, |delivery| {
-            delivery.next = now;
-            delivery.done = true;
-        });
-    }
-
-    pub fn postpone(&self, event: &str, subscription: u64, next: u64) {
-        self.update(event, subscription, |delivery| {
-            delivery.next = next;
-            delivery.tries += 1;
-        });
-    }
-
-    fn update(&self, event: &str, subscription: u64, change: impl FnOnce(&mut Delivery)) {
-        let mut state = self.state();
-        let key = (event.to_owned(), subscription);
-        let Some(delivery) = state.servers.outbox.get_mut(&key) else {
-            return;
-        };
-        change(delivery);
-        let delivery = *delivery;
-        drop(state);
-        self.send(ServerWrite::Queue(key.0, subscription, delivery));
-    }
-
-    #[must_use]
-    pub fn waiting(&self) -> usize {
-        let state = self.state();
-        let all = state.servers.outbox.values();
-        all.filter(|delivery| !delivery.done).count()
     }
 }
 
@@ -318,10 +250,17 @@ pub(crate) fn load(connection: &Connection) -> rusqlite::Result<Servers> {
             Ok(((row.get(0)?, row.get(1)?), delivery))
         })?
         .collect::<Result<_, _>>()?;
+    let last_subscription = connection.query_row(
+        "SELECT COALESCE(MAX(last), 0) FROM numbers WHERE name = 'subscription'",
+        [],
+        |row| row.get(0),
+    )?;
     Ok(Servers {
         known,
         subscriptions,
         outbox,
+        last_subscription,
+        has_home: mark(connection, HOME)?.is_some(),
     })
 }
 
@@ -345,21 +284,7 @@ pub(crate) fn apply(to: &Transaction<'_>, write: &ServerWrite) -> Applied {
             )?;
             run(to, "DELETE FROM servers WHERE id = ?1", params![id])
         }
-        ServerWrite::Save(new) => run(
-            to,
-            "INSERT OR REPLACE INTO subscriptions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                new.id,
-                new.server,
-                new.topic,
-                new.channel,
-                new.role,
-                new.filter,
-                new.since,
-                new.refused,
-                new.paused
-            ],
-        ),
+        ServerWrite::Save(new) => save(to, new),
         ServerWrite::Remove(id) => {
             run(
                 to,
@@ -374,4 +299,28 @@ pub(crate) fn apply(to: &Transaction<'_>, write: &ServerWrite) -> Applied {
             params![event, id, delivery.tries, delivery.next, delivery.done],
         ),
     }
+}
+
+fn save(to: &Transaction<'_>, new: &Subscription) -> Applied {
+    run(
+        to,
+        "INSERT INTO numbers VALUES ('subscription', ?1)
+            ON CONFLICT DO UPDATE SET last = MAX(last, excluded.last)",
+        params![new.id],
+    )?;
+    run(
+        to,
+        "INSERT OR REPLACE INTO subscriptions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            new.id,
+            new.server,
+            new.topic,
+            new.channel,
+            new.role,
+            new.filter,
+            new.since,
+            new.refused,
+            new.paused
+        ],
+    )
 }
