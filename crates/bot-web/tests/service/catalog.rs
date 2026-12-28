@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use axum::http::StatusCode;
 use bot_core::moment;
 use bot_github::Event;
 use serde_json::{Value, json};
@@ -9,6 +10,7 @@ use crate::shelf::{catalog, image};
 use crate::support::{
     Fault, Service, buttons, click, command, interaction, is_private, service, text,
 };
+use crate::world::World;
 
 async fn loaded(name: &str) -> Result<Service, Fault> {
     let service = service(name).await?;
@@ -193,6 +195,31 @@ async fn an_outage_becomes_an_incident_after_two_minutes() -> Result<(), Fault> 
     assert_eq!(health.availability(103), Some(0));
     bot.resume_health(200);
     assert_eq!(bot.store.health().incidents().len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_gateway_closed_for_good_is_told_everywhere() -> Result<(), Fault> {
+    let (world, service) = World::open("closed-gateway").await?;
+    let bot = &service.bot;
+    bot.set_connected(true);
+    bot.beat(100);
+    assert_eq!(service.get("/ping").await?.0, StatusCode::OK);
+    bot.lose_gateway().await;
+    let calls = world.take();
+    assert_eq!(calls[0].0, "POST /channels/5/messages");
+    assert!(calls[0].1.to_string().contains("mentions are not answered"));
+    for minute in 101..104 {
+        bot.beat(minute);
+    }
+    let (status, _) = service.get("/ping").await?;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let api: Value = serde_json::from_str(&service.get("/api").await?.1)?;
+    assert_eq!(api["parts"]["discord"], false);
+    let (_, page) = service.get("/incidents").await?;
+    assert!(page.contains("<td>Discord</td><td>still open</td>"));
+    let answer = service.interact(&command(1, "help", &[])).await?;
+    assert_eq!(answer["type"], 4);
     Ok(())
 }
 

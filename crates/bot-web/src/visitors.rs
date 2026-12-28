@@ -15,12 +15,12 @@ use serde_json::json;
 
 use crate::Shared;
 
-const BURST: u32 = 60;
-const REFILL: Duration = Duration::from_secs(1);
+pub(crate) const BURST: u32 = 60;
+pub(crate) const PER_MINUTE: u32 = 60;
 
 #[must_use]
 pub fn visitors() -> Limiter {
-    Limiter::new(BURST, REFILL)
+    Limiter::new(BURST, Duration::from_secs(60) / PER_MINUTE)
 }
 
 fn network(address: IpAddr) -> u64 {

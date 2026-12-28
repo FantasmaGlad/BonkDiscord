@@ -10,6 +10,8 @@ use bot_github::{Event, is_signed};
 
 use crate::Site;
 
+pub(crate) const LARGEST: usize = 4 << 20;
+
 pub(crate) async fn receive(
     State(site): State<Arc<Site>>,
     headers: HeaderMap,

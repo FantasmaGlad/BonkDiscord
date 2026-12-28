@@ -16,6 +16,7 @@ use twilight_model::application::interaction::Interaction;
 
 use crate::Site;
 
+pub(crate) const LARGEST: usize = 1 << 20;
 const MAX_AGE: u64 = 300;
 
 pub struct PublicKey(VerifyingKey);

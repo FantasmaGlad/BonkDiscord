@@ -67,6 +67,8 @@ const ISOLATION: &[&str] = &[
     "/work",
 ];
 
+const SEAL: [&str; 4] = ["--remount-ro", "/dev", "--remount-ro", "/"];
+
 #[derive(Debug)]
 pub enum SandboxError {
     Start(io::Error),
@@ -150,6 +152,7 @@ impl Sandbox {
         for (path, name) in &self.samples {
             bind(path, format!("/work/{name}"));
         }
+        arguments.extend(SEAL.map(OsString::from));
         arguments.extend(["--".into(), "/app/runner".into()]);
         arguments
     }

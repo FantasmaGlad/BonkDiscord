@@ -7,11 +7,12 @@ use bot_store::Incident;
 
 use crate::bot::Bot;
 
-const TOLERATED_MINUTES: u64 = 2;
 const UNSEEN_MINUTES: u64 = 3;
 const SERVICE: &str = "service";
 
 impl Bot {
+    pub const TOLERATED_MINUTES: u64 = 2;
+
     pub fn resume_health(&self, minute: u64) {
         let last = self.store.health().last_beat();
         if let Some(last) = last.filter(|last| minute.saturating_sub(*last) > UNSEEN_MINUTES) {
@@ -34,7 +35,7 @@ impl Bot {
             let lasted = minute.saturating_sub(check.since);
             let (started, ended) = match (check.works, open) {
                 (true, Some(incident)) => (incident.started, Some(check.since)),
-                (false, None) if lasted >= TOLERATED_MINUTES => (check.since, None),
+                (false, None) if lasted >= Self::TOLERATED_MINUTES => (check.since, None),
                 _ => continue,
             };
             self.store.note_incident(Incident {

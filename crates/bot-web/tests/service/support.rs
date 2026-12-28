@@ -197,8 +197,7 @@ impl Service {
         self.send(Request::get(path).body(Body::empty())?).await
     }
 
-    pub async fn interact(&self, interaction: &Value) -> Result<Value, Fault> {
-        let body = serde_json::to_vec(interaction)?;
+    pub async fn signed(&self, body: Vec<u8>) -> Result<(StatusCode, String), Fault> {
         let at = SystemTime::now()
             .duration_since(UNIX_EPOCH)?
             .as_secs()
@@ -208,7 +207,11 @@ impl Service {
             .header("x-signature-ed25519", hex(&signature.to_bytes()))
             .header("x-signature-timestamp", at)
             .body(Body::from(body))?;
-        let (status, body) = self.send(request).await?;
+        self.send(request).await
+    }
+
+    pub async fn interact(&self, interaction: &Value) -> Result<Value, Fault> {
+        let (status, body) = self.signed(serde_json::to_vec(interaction)?).await?;
         if status != StatusCode::OK {
             return Err(format!("{status}: {body}").into());
         }

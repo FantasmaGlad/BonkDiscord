@@ -55,10 +55,7 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
             Some(Ok(_)) => bot.set_connected(false),
             Some(Err(error)) => tracing::warn!(%error, "gateway"),
             None => {
-                bot.set_connected(false);
-                tracing::error!("the gateway is closed for good");
-                bot.log("The gateway is closed: mentions are not answered.")
-                    .await;
+                bot.lose_gateway().await;
                 return;
             }
         }
@@ -68,6 +65,15 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
         if event.is_err() {
             break;
         }
+    }
+}
+
+impl Bot {
+    pub async fn lose_gateway(&self) {
+        self.set_connected(false);
+        tracing::error!("the gateway is closed for good");
+        self.log("The gateway is closed: mentions are not answered.")
+            .await;
     }
 }
 
