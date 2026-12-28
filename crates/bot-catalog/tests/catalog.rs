@@ -358,6 +358,37 @@ fn a_file_keeps_the_name_its_address_does_not_give() -> Outcome {
 }
 
 #[test]
+fn a_system_is_known_by_the_same_names_everywhere() -> Outcome {
+    let known = catalog(&[
+        image("glf-os", "1", "x86_64", 'a'),
+        image("glfos", "2", "x86_64", 'b'),
+        image("mx-linux", "25", "x86_64", 'c'),
+    ])?;
+    for (typed, expected) in [
+        ("mx-linux", Some("mx-linux")),
+        ("mxlinux", Some("mx-linux")),
+        ("MX Linux", Some("mx-linux")),
+        ("glf-os", Some("glf-os")),
+        ("glfos", Some("glfos")),
+        ("plan 9", None),
+        ("-", None),
+    ] {
+        let family = known.family(typed).map(|family| family.id.as_str());
+        assert_eq!(family, expected, "{typed}");
+        let (filters, _) = known.filters(typed);
+        assert_eq!(Filter::encode(&filters), expected.unwrap_or_default());
+        let query = Query {
+            system: Some(typed.to_owned()),
+            ..Query::default()
+        };
+        let found = known.select(&query);
+        let found: Vec<&str> = found.iter().map(|image| image.family.as_str()).collect();
+        assert_eq!(found, Vec::from_iter(expected), "{typed}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_typed_list_of_systems_becomes_filters() -> Outcome {
     let known = catalog(&[
         image("glf-os", "1", "x86_64", 'a'),

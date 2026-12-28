@@ -69,11 +69,6 @@ impl Filter {
     }
 }
 
-fn squeezed(text: &str) -> String {
-    let kept = text.chars().filter(|c| c.is_alphanumeric());
-    kept.flat_map(char::to_lowercase).collect()
-}
-
 impl Catalog {
     #[must_use]
     pub fn filters(&self, typed: &str) -> (Vec<Filter>, Vec<String>) {
@@ -121,10 +116,7 @@ impl Catalog {
     }
 
     fn system(&self, typed: &str) -> Option<String> {
-        let typed = squeezed(typed);
-        let mut known = self.families().iter();
-        let found = known.find(|f| squeezed(&f.id) == typed || squeezed(&f.name) == typed);
-        found.map(|family| family.id.clone())
+        self.family(typed).map(|family| family.id.clone())
     }
 
     fn arch(&self, typed: &str) -> Option<String> {

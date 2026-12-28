@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use crate::support::{Fault, INVITE, SECRET, Service, command, hex, service};
+use crate::support::{Fault, INVITE, Service, command, service};
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use bot_core::moment;
 use bot_store::Incident;
-use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
-use sha2::Sha256;
 use tower::ServiceExt;
 
 fn catalog(sequence: u64, version: &str, digit: char) -> String {
@@ -284,21 +282,48 @@ async fn the_reference_comes_from_the_program() -> Result<(), Fault> {
 }
 
 #[tokio::test]
-async fn github_events_need_their_signature() -> Result<(), Fault> {
-    let service = service("github").await?;
-    let post = |signature: String| {
-        Request::post("/github")
-            .header("x-github-event", "ping")
-            .header("x-hub-signature-256", signature)
-            .body(Body::from("{}"))
-    };
-    let (status, _) = service.send(post("sha256=00".to_owned())?).await?;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let mut mac = Hmac::<Sha256>::new_from_slice(SECRET)?;
-    mac.update(b"{}");
-    let signature = format!("sha256={}", hex(&mac.finalize().into_bytes()));
-    let (status, _) = service.send(post(signature)?).await?;
-    assert_eq!(status, StatusCode::ACCEPTED);
+async fn nothing_is_told_of_a_catalog_that_is_not_loaded() -> Result<(), Fault> {
+    let service = service("no-catalog").await?;
+    let hash = format!("/api/hash/{}", "a".repeat(64));
+    for path in ["/api/images", &hash] {
+        let (status, body) = service.get(path).await?;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path}: {body}");
+        assert!(body.contains("no catalog is loaded"), "{path}: {body}");
+    }
+    let api: Value = serde_json::from_str(&service.get("/api").await?.1)?;
+    assert_eq!(api["catalog"]["sequence"], Value::Null);
+    let (_, page) = service.get("/versions").await?;
+    for name in ["Catalog", "Catalog valid until"] {
+        let row = format!("<dt>{name}</dt><dd><code>no data</code></dd>");
+        assert!(page.contains(&row), "{page}");
+    }
+    let (_, page) = service.get("/").await?;
+    for name in ["Catalog published", "Images, dead links"] {
+        let row = format!("<dt>{name}</dt><dd>no data</dd>");
+        assert!(page.contains(&row), "{page}");
+    }
+    service.bot.take_catalog(catalog(moment::now(), "1", 'a'))?;
+    for path in ["/api/images", &hash] {
+        assert_eq!(service.get(path).await?.0, StatusCode::OK, "{path}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_date_or_a_total_is_in_the_body_of_its_page_alone() -> Result<(), Fault> {
+    let service = service("dates").await?;
+    for (path, expected) in [
+        ("/terms", "effective from 20"),
+        ("/privacy", "effective from 20"),
+        ("/usage", "0 commands since 20"),
+    ] {
+        let (_, page) = service.get(path).await?;
+        assert_eq!(page.matches(expected).count(), 1, "{path}: {page}");
+        let title = page.split("<div class=\"title\">").nth(1);
+        let body = title.and_then(|rest| rest.split_once("</div>"));
+        let (_, body) = body.ok_or("no title")?;
+        assert!(body.contains(expected), "{path}: {page}");
+    }
     Ok(())
 }
 

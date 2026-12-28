@@ -290,6 +290,8 @@ async fn a_download_is_a_file_of_the_latest_release() -> Result<(), Fault> {
         asset("bonk_2.0.0-1_amd64.deb"),
         asset("bonk-cli_2.0.0-1_arm64.deb"),
         asset("bonk-2.0.0-macos-universal.dmg"),
+        asset("bonk-cli-2.0.0-freebsd-x86_64.pkg"),
+        asset("bonk-cli-2.0.0-freebsd-x86_64.tar.gz"),
     ];
     let release =
         json!({"tag_name": "v2.0.0", "html_url": "https://example.org/r", "assets": assets});
@@ -308,6 +310,10 @@ async fn a_download_is_a_file_of_the_latest_release() -> Result<(), Fault> {
         (
             vec![("platform", "macos")],
             "bonk-2.0.0-macos-universal.dmg",
+        ),
+        (
+            vec![("platform", "freebsd"), ("edition", "cli")],
+            "bonk-cli-2.0.0-freebsd-x86_64.tar.gz",
         ),
     ] {
         let answer = service.interact(&command(1, "download", &options)).await?;

@@ -47,6 +47,11 @@ pub struct Catalog {
     files: HashMap<String, usize>,
 }
 
+fn squeezed(text: &str) -> String {
+    let kept = text.chars().filter(|c| c.is_alphanumeric());
+    kept.flat_map(char::to_lowercase).collect()
+}
+
 impl Catalog {
     pub fn parse(text: &str) -> Result<Self, ReadError> {
         let content: Content = serde_json::from_str(text).map_err(ReadError::new)?;
@@ -63,6 +68,11 @@ impl Catalog {
             hashes,
             files,
         })
+    }
+
+    #[must_use]
+    pub fn is_loaded(&self) -> bool {
+        self.sequence() > 0
     }
 
     #[must_use]
@@ -115,9 +125,11 @@ impl Catalog {
 
     #[must_use]
     pub fn family(&self, typed: &str) -> Option<&Family> {
-        let same = |text: &str| text.eq_ignore_ascii_case(typed);
-        let mut known = self.families().iter();
-        known.find(|family| same(&family.id) || same(&family.name))
+        let known = || self.families().iter();
+        let exact = known().find(|family| family.id == typed);
+        let typed = squeezed(typed);
+        let same = |text: &str| squeezed(text) == typed;
+        exact.or_else(|| known().find(|family| same(&family.id) || same(&family.name)))
     }
 
     #[must_use]

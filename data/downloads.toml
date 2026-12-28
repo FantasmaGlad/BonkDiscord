@@ -115,10 +115,10 @@ i686 = "bonk-{version}-freebsd-i686.pkg"
 riscv64 = "bonk-{version}-freebsd-riscv64.pkg"
 
 [downloads.cli]
-x86_64 = "bonk-cli-{version}-freebsd-x86_64.pkg"
-aarch64 = "bonk-cli-{version}-freebsd-aarch64.pkg"
-i686 = "bonk-cli-{version}-freebsd-i686.pkg"
-riscv64 = "bonk-cli-{version}-freebsd-riscv64.pkg"
+x86_64 = "bonk-cli-{version}-freebsd-x86_64.tar.gz"
+aarch64 = "bonk-cli-{version}-freebsd-aarch64.tar.gz"
+i686 = "bonk-cli-{version}-freebsd-i686.tar.gz"
+riscv64 = "bonk-cli-{version}-freebsd-riscv64.tar.gz"
 
 [[downloads]]
 id = "android"
