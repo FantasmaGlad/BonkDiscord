@@ -20,6 +20,7 @@ use twilight_http::Client;
 use crate::Fault;
 use crate::assembly;
 use crate::config::{Config, credential};
+use crate::faults::first_fault;
 use crate::pulse::{Pulse, keep_alive};
 use crate::supervisor::notify;
 use crate::upkeep::{self, register};
@@ -52,18 +53,15 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
         let line = format!("Version {VERSION} is running, with bonk {running}.");
         greeting.log(&line).await;
     });
-    let server = tokio::spawn(server.into_future());
-    let gateway = tokio::spawn(listen(Arc::clone(&bot), token, stopped));
+    let mut server = tokio::spawn(server.into_future());
+    let mut gateway = tokio::spawn(listen(Arc::clone(&bot), token, stopped));
     upkeep::start(&mut tasks, &bot, bonk, &pulse, copies);
     let store = Arc::clone(&bot);
     tasks.spawn(keep_alive(pulse, move || store.store.is_writing()));
     notify("READY=1");
-    let (mut server, mut gateway) = (server, gateway);
     let end = tokio::select! {
         end = wait_for_the_end() => end.map_err(Fault::from),
-        _ = &mut server => Err("the web server stopped".into()),
-        _ = &mut gateway => Err("the gateway stopped".into()),
-        name = tasks.join_next() => Err(format!("a loop stopped: {name:?}").into()),
+        fault = first_fault(&mut server, &mut gateway, &mut tasks) => Err(fault),
     };
     notify("STOPPING=1");
     let _ = stop.send(true);
