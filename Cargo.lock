@@ -115,17 +115,17 @@ dependencies = [
 
 [[package]]
 name = "bonk-discord"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "axum",
  "bot-catalog",
  "bot-chat",
  "bot-core",
  "bot-github",
+ "bot-http",
  "bot-knowledge",
  "bot-simulation",
  "bot-store",
- "bot-web",
  "rustls",
  "serde",
  "serde_ignored",
@@ -139,7 +139,7 @@ dependencies = [
 
 [[package]]
 name = "bot-catalog"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "bot-knowledge",
  "serde",
@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "bot-chat"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "bot-catalog",
  "bot-core",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "bot-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "bot-catalog",
  "bot-github",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "bot-github"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "hmac",
  "serde",
@@ -197,55 +197,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "bot-knowledge"
-version = "1.2.0"
-dependencies = [
- "serde",
- "serde_json",
- "tokio",
- "toml",
-]
-
-[[package]]
-name = "bot-runner"
-version = "1.2.0"
-dependencies = [
- "rustix",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "bot-simulation"
-version = "1.2.0"
-dependencies = [
- "bot-runner",
- "serde",
- "serde_json",
- "tokio",
- "toml",
- "tracing",
-]
-
-[[package]]
-name = "bot-store"
-version = "1.2.0"
-dependencies = [
- "rusqlite",
- "tracing",
-]
-
-[[package]]
-name = "bot-text"
-version = "1.2.0"
-dependencies = [
- "toml",
- "tracing",
-]
-
-[[package]]
-name = "bot-web"
-version = "1.2.0"
+name = "bot-http"
+version = "1.3.0"
 dependencies = [
  "axum",
  "bot-catalog",
@@ -266,6 +219,53 @@ dependencies = [
  "tracing",
  "twilight-http",
  "twilight-model",
+]
+
+[[package]]
+name = "bot-knowledge"
+version = "1.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "bot-runner"
+version = "1.3.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "bot-simulation"
+version = "1.3.0"
+dependencies = [
+ "bot-runner",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "bot-store"
+version = "1.3.0"
+dependencies = [
+ "rusqlite",
+ "tracing",
+]
+
+[[package]]
+name = "bot-text"
+version = "1.3.0"
+dependencies = [
+ "toml",
+ "tracing",
 ]
 
 [[package]]

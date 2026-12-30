@@ -110,7 +110,7 @@ impl Bot {
     }
 
     fn private_message(&self, member: Id<UserMarker>, changes: &[&Change], sequence: u64) -> Value {
-        let page = self.publication_page(sequence);
+        let page = self.settings.publication_page(sequence);
         let language = self.store.language(member.get());
         let language = Language::of(language.as_deref());
         let mut reply = Reply::public(digest::short(changes, &page, sequence, language));

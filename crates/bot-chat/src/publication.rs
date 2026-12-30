@@ -73,8 +73,4 @@ impl Bot {
         }
         Ok(true)
     }
-
-    pub(crate) fn publication_page(&self, sequence: u64) -> String {
-        format!("{}/catalog/{sequence}", self.settings.site)
-    }
 }

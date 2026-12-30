@@ -132,6 +132,31 @@ fn a_key_of_another_version_is_named_and_does_not_stop_the_service() -> Checked 
 }
 
 #[test]
+fn the_configuration_of_the_version_with_pages_is_still_read() -> Checked {
+    let host = Host::prepare("with-pages", |config| {
+        config.replace("\n[discord]", "indexed = true\n\n[discord]")
+    })?;
+    let output = host.run("check")?;
+    assert!(output.status.success(), "{}", error(&output));
+    assert!(error(&output).contains("key=indexed"), "{}", error(&output));
+    Ok(())
+}
+
+#[test]
+fn a_bot_without_an_address_of_its_own_says_so_and_works() -> Checked {
+    const WARNING: &str = "discord.address is not set";
+    let host = Host::prepare("own-address", |config| config)?;
+    assert!(!error(&host.run("serve")?).contains(WARNING));
+    let alone = Host::prepare("no-own-address", |config| {
+        config.replace("address = \"https://bot.bonk-os.app\"\n", "")
+    })?;
+    assert!(error(&alone.run("serve")?).contains(WARNING));
+    let output = alone.run("check")?;
+    assert!(output.status.success(), "{}", error(&output));
+    Ok(())
+}
+
+#[test]
 fn an_unpacked_package_is_rehearsed_under_the_configuration_in_place() -> Checked {
     let host = Host::prepare("tree", |config| config)?;
     let tree = host.unpack()?;

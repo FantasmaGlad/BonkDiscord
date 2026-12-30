@@ -50,6 +50,21 @@ impl Settings {
     }
 
     #[must_use]
+    pub fn has_own_address(&self) -> bool {
+        self.address.is_some()
+    }
+
+    #[must_use]
+    pub fn page(&self, name: &str) -> String {
+        format!("{}/{name}/", self.site)
+    }
+
+    #[must_use]
+    pub fn publication_page(&self, sequence: u64) -> String {
+        format!("{}?at={sequence}", self.page("catalog"))
+    }
+
+    #[must_use]
     pub fn install_link(&self) -> Option<String> {
         let application = self.application;
         self.installable

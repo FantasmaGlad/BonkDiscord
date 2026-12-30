@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use bot_chat::{Bot, Parts, listen};
 use bot_core::moment::hour_now;
+use bot_http::{Hashes, PublicKey, Service, router, visitors};
 use bot_store::Store;
-use bot_web::{Hashes, PublicKey, Site, router, visitors};
 use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -37,11 +37,11 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
     let bonk = assembly::bonk(&config.paths);
     let copies = config.paths.state.join("copies");
     fs::create_dir_all(&copies)?;
-    let site = site(config, &token).await?;
-    let bot = Arc::clone(&site.bot);
+    let service = service(config, &token).await?;
+    let bot = Arc::clone(&service.bot);
     let (stop, stopped) = watch::channel(false);
     let mut stopping = stopped.clone();
-    let server = axum::serve(listener, router(site)).with_graceful_shutdown(async move {
+    let server = axum::serve(listener, router(service)).with_graceful_shutdown(async move {
         let _ = stopping.changed().await;
     });
     let mut tasks = JoinSet::new();
@@ -83,7 +83,7 @@ fn sha256(path: &Path) -> std::io::Result<String> {
     Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
+async fn service(config: Config, token: &str) -> Result<Arc<Service>, Fault> {
     let hashes = Hashes {
         bot: sha256(&std::env::current_exe()?)?,
         bonk: sha256(&config.paths.programs.join("bonk"))?,
@@ -98,11 +98,10 @@ async fn site(config: Config, token: &str) -> Result<Arc<Site>, Fault> {
     });
     bot.restore_catalog();
     bot.settle_home();
-    Ok(Arc::new(Site {
+    Ok(Arc::new(Service {
         bot: Arc::new(bot),
         public_key: PublicKey::parse(&config.public_key)?,
         github_secret: credential("github-webhook")?.into_bytes(),
-        indexed: config.indexed,
         started: Instant::now(),
         version: VERSION,
         hashes,

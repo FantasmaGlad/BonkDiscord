@@ -44,7 +44,11 @@ async fn start() -> Result<(), Fault> {
     match arguments.action {
         Action::Version => println!("bonk-discord {}", env!("CARGO_PKG_VERSION")),
         Action::Addresses => print!("{}", read()?.addresses()),
-        Action::Serve => serve::serve(read()?).await?,
+        Action::Serve => {
+            let config = read()?;
+            config.warn_of_what_is_missing();
+            serve::serve(config).await?;
+        }
         Action::Check => {
             let mut config = read()?;
             config.paths.replace(arguments.tree, arguments.scratch);

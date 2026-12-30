@@ -31,7 +31,7 @@ run = "bonk disk verify --simulate linux.iso linux.iso"
 [[examples]]
 command = "write"
 machine = "linux-laptop"
-run = "bonk write --simulate key.img linux.iso --yes"
+run = "bonk write --simulate key.img linux.iso --dry-run"
 
 [[examples]]
 command = "verify"

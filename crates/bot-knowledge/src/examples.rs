@@ -28,9 +28,4 @@ impl Examples {
     pub fn all(&self) -> &[Example] {
         &self.examples
     }
-
-    #[must_use]
-    pub fn of(&self, command: &str) -> Option<&Example> {
-        self.examples.iter().find(|known| known.command == command)
-    }
 }

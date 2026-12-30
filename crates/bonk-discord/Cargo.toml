@@ -17,10 +17,10 @@ bot-catalog.workspace = true
 bot-chat.workspace = true
 bot-core.workspace = true
 bot-github.workspace = true
+bot-http.workspace = true
 bot-knowledge.workspace = true
 bot-simulation.workspace = true
 bot-store.workspace = true
-bot-web.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_ignored = "0.1"

@@ -115,7 +115,7 @@ impl Bot {
         if changes.is_empty() {
             return None;
         }
-        let page = self.publication_page(sequence);
+        let page = self.settings.publication_page(sequence);
         Some(Message {
             text: digest::short(&changes, &page, sequence, language),
             file: digest::hashes(&changes),
@@ -134,7 +134,7 @@ impl Bot {
         let start = moment::stamp(started * 60);
         let text = match (state, incident.ended) {
             ("open", None) => {
-                let page = format!("{}/incidents", self.settings.site);
+                let page = self.settings.page("incidents");
                 let values: [(&str, &dyn std::fmt::Display); 3] =
                     [("part", &part), ("start", &start), ("page", &page)];
                 language.fill("incident.open", &values)
@@ -279,7 +279,7 @@ impl Bot {
                 let catalog = self.knowledge.catalog();
                 let changes = catalog.example(&Filter::decode(&subscription.filter), EXAMPLES);
                 let changes: Vec<&Change> = changes.iter().collect();
-                let page = format!("{}/catalog", self.settings.site);
+                let page = self.settings.page("catalog");
                 Some(digest::short(&changes, &page, catalog.sequence(), language))
             }
             Some(Topic::Release) => {
@@ -289,7 +289,7 @@ impl Bot {
             _ => {
                 let start = moment::stamp(moment::now());
                 let part = language.text("incident.simulation");
-                let page = format!("{}/incidents", self.settings.site);
+                let page = self.settings.page("incidents");
                 let values: [(&str, &dyn std::fmt::Display); 3] =
                     [("part", &part), ("start", &start), ("page", &page)];
                 Some(language.fill("incident.open", &values))
