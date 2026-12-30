@@ -30,7 +30,7 @@ pub use interactions::{PublicKey, PublicKeyError};
 pub use visitors::visitors;
 
 const POLICY: &str = "default-src 'none'; frame-ancestors 'none'";
-const NOT_INDEXED: &str = "User-agent: *\nDisallow: /\n";
+const CRAWLERS: &str = "User-agent: *\nAllow: /\n";
 
 pub(crate) type Shared = State<Arc<Service>>;
 
@@ -104,7 +104,7 @@ pub fn router(service: Arc<Service>) -> Router {
 
 async fn robots() -> impl IntoResponse {
     let hour = [(header::CACHE_CONTROL, "public, max-age=3600")];
-    (hour, NOT_INDEXED)
+    (hour, CRAWLERS)
 }
 
 async fn protect(mut response: Response) -> Response {

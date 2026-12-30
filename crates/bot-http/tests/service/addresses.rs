@@ -8,13 +8,14 @@ use tower::ServiceExt;
 
 use crate::support::{Fault, Service, service};
 
-const PAGES: [(&str, &str); 24] = [
+const PAGES: [(&str, &str); 25] = [
     ("/", "/"),
     ("/?period=7d", "/period/7d/"),
     ("/?period=30d", "/period/30d/"),
     ("/?period=24h", "/"),
     ("/?utm_source=x", "/"),
     ("/usage", "/usage/"),
+    ("/usage?period=7d", "/usage/"),
     ("/incidents", "/incidents/"),
     ("/incidents?page=3", "/incidents/page/3/"),
     ("/versions", "/versions/"),
@@ -33,6 +34,30 @@ const PAGES: [(&str, &str); 24] = [
     ("/terms", "/terms/"),
     ("/privacy", "/privacy/"),
     ("/map", "/map/"),
+];
+
+const SERVED: [(&str, StatusCode); 21] = [
+    ("/api", StatusCode::OK),
+    ("/api/service", StatusCode::OK),
+    ("/api/cli", StatusCode::OK),
+    ("/api/examples", StatusCode::OK),
+    ("/api/changes", StatusCode::OK),
+    ("/api/changes?page=x", StatusCode::BAD_REQUEST),
+    ("/api/incidents", StatusCode::OK),
+    ("/api/images", StatusCode::SERVICE_UNAVAILABLE),
+    ("/api/hash/0", StatusCode::BAD_REQUEST),
+    ("/api/", StatusCode::NOT_FOUND),
+    ("/api/nothing", StatusCode::NOT_FOUND),
+    ("/ping", StatusCode::SERVICE_UNAVAILABLE),
+    ("/badge.svg", StatusCode::OK),
+    ("/badge/commands.svg", StatusCode::OK),
+    ("/badge/servers.svg", StatusCode::OK),
+    ("/catalog.atom", StatusCode::OK),
+    ("/incidents.atom", StatusCode::OK),
+    ("/robots.txt", StatusCode::OK),
+    ("/interactions", StatusCode::METHOD_NOT_ALLOWED),
+    ("/github", StatusCode::METHOD_NOT_ALLOWED),
+    ("/nowhere", StatusCode::NOT_FOUND),
 ];
 
 async fn moved(service: &Service, path: &str, host: &str) -> Result<(StatusCode, String), Fault> {
@@ -97,37 +122,75 @@ async fn an_unknown_address_is_refused_in_json() -> Result<(), Fault> {
     Ok(())
 }
 
+async fn assert_kept_out(
+    service: &Service,
+    request: Request<Body>,
+    expected: StatusCode,
+) -> Result<(), Fault> {
+    let asked = format!("{} {}", request.method(), request.uri());
+    let answer = service.router.clone().oneshot(request).await?;
+    assert_eq!(answer.status(), expected, "{asked}");
+    let headers = answer.headers();
+    let kind = headers
+        .get("content-type")
+        .map_or("", |kind| kind.to_str().unwrap_or("not readable"));
+    assert!(!kind.contains("html"), "{asked}: {kind}");
+    for (name, value) in [
+        ("x-robots-tag", "noindex"),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "no-referrer"),
+        (
+            "content-security-policy",
+            "default-src 'none'; frame-ancestors 'none'",
+        ),
+    ] {
+        let given = headers.get(name).map(|given| given.to_str()).transpose()?;
+        assert_eq!(given, Some(value), "{asked}: {name}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_search_engine_may_read_what_the_website_shows() -> Result<(), Fault> {
+    let service = service("robots").await?;
+    let (status, robots) = service.get("/robots.txt").await?;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(robots, "User-agent: *\nAllow: /\n");
+    Ok(())
+}
+
 #[tokio::test]
 async fn nothing_is_a_page_and_nothing_is_indexed() -> Result<(), Fault> {
     let service = service("policy").await?;
-    let (_, robots) = service.get("/robots.txt").await?;
-    assert_eq!(robots, "User-agent: *\nDisallow: /\n");
-    for path in [
-        "/",
-        "/api",
-        "/ping",
-        "/nowhere",
-        "/badge.svg",
-        "/badge/commands.svg",
-        "/badge/servers.svg",
-        "/catalog.atom",
-        "/incidents.atom",
-        "/robots.txt",
-    ] {
+    let former = PAGES.map(|(former, _)| (former, StatusCode::PERMANENT_REDIRECT));
+    for (path, expected) in SERVED.into_iter().chain(former) {
         let request = Request::get(path).body(Body::empty())?;
-        let answer = service.router.clone().oneshot(request).await?;
-        let headers = answer.headers();
-        let kind = headers
-            .get("content-type")
-            .map_or("", |kind| kind.to_str().unwrap_or("not readable"));
-        assert!(!kind.contains("html"), "{path}: {kind}");
-        assert_eq!(headers["x-robots-tag"], "noindex", "{path}");
-        assert_eq!(headers["x-content-type-options"], "nosniff");
-        assert_eq!(headers["referrer-policy"], "no-referrer");
-        assert_eq!(
-            headers["content-security-policy"],
-            "default-src 'none'; frame-ancestors 'none'"
-        );
+        assert_kept_out(&service, request, expected).await?;
+    }
+    for (path, size, expected) in [
+        ("/api", 0, StatusCode::METHOD_NOT_ALLOWED),
+        ("/", 0, StatusCode::METHOD_NOT_ALLOWED),
+        ("/interactions", 0, StatusCode::UNAUTHORIZED),
+        ("/github", 0, StatusCode::UNAUTHORIZED),
+        ("/interactions", 5 << 20, StatusCode::PAYLOAD_TOO_LARGE),
+        ("/github", 5 << 20, StatusCode::PAYLOAD_TOO_LARGE),
+    ] {
+        let request = Request::post(path).body(Body::from(vec![b' '; size]))?;
+        assert_kept_out(&service, request, expected).await?;
     }
     Ok(())
+}
+
+#[tokio::test]
+async fn a_refusal_for_too_many_requests_is_not_indexed() -> Result<(), Fault> {
+    let service = service("policy-visitors").await?;
+    let ask = || {
+        Request::get("/api/incidents")
+            .header("cf-connecting-ip", "192.0.2.1")
+            .body(Body::empty())
+    };
+    for _ in 0..60 {
+        assert_kept_out(&service, ask()?, StatusCode::OK).await?;
+    }
+    assert_kept_out(&service, ask()?, StatusCode::TOO_MANY_REQUESTS).await
 }

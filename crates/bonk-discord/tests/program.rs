@@ -214,6 +214,46 @@ fn the_watch_outside_the_host_asks_the_address_of_the_bot() -> Checked {
 }
 
 #[test]
+fn the_watch_outside_the_host_accepts_only_200_without_a_redirection() -> Checked {
+    const STAND_INS: &str = r#"
+sleep() { :; }
+curl() {
+  for option; do
+    case $option in
+      --location* | --follow | -L* | -[!-]*L*) echo 200; return ;;
+    esac
+  done
+  echo "$ANSWER"
+}
+"#;
+    let (_, script) = AVAILABILITY
+        .split_once("run: |\n")
+        .ok_or("the watch runs no script")?;
+    for (answer, accepted) in [
+        ("200", true),
+        ("000", false),
+        ("204", false),
+        ("301", false),
+        ("308", false),
+        ("404", false),
+        ("503", false),
+    ] {
+        let output = Command::new("bash")
+            .args(["-ec", &format!("{STAND_INS}{script}")])
+            .env("ANSWER", answer)
+            .env("ADDRESS", "https://bot.example.org/ping")
+            .output()?;
+        assert_eq!(
+            output.status.success(),
+            accepted,
+            "{answer}: {}",
+            error(&output)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_service_without_its_secrets_does_not_start() -> Checked {
     let host = Host::prepare("secrets", |config| {
         config.replace("127.0.0.1:8787", "127.0.0.1:0")

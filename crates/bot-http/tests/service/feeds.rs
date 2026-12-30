@@ -8,7 +8,7 @@ use crate::shelf::two_publications;
 use crate::support::{Fault, service};
 
 #[tokio::test]
-async fn an_incident_of_the_feed_leads_to_its_row() -> Result<(), Fault> {
+async fn an_incident_of_the_feed_links_the_list_with_its_anchor() -> Result<(), Fault> {
     let service = service("incident-links").await?;
     for started in 1000..1030 {
         service.bot.store.note_incident(Incident {
