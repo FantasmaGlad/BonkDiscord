@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::sync::Arc;
-
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use bot_knowledge::{Example, Page as Reference};
-use bot_simulation::{COMMANDS, Script, SimulatorError};
+use bot_simulation::COMMANDS;
 use bot_text::Language;
 
+use crate::examples::{Unplayed, play};
 use crate::missing::missing;
 use crate::page::{Page, escape, unmarked};
 use crate::pager::{Pager, Turn};
@@ -71,23 +70,20 @@ pub(crate) async fn index(State(site): Shared, Query(turn): Query<Turn>) -> Resp
         .into_response()
 }
 
-pub(crate) async fn play(site: &Site, machine: &str, run: &str) -> String {
-    let script = match Script::parse(run) {
-        Ok(script) => script,
-        Err(refusal) => return format!("<p>{}</p>", escape(&refusal.to_string())),
-    };
-    let outcome = match site.bot.simulator.run(machine, &script).await {
-        Ok(outcome) => outcome,
-        Err(SimulatorError::TimedOut(outcome)) => Arc::new(*outcome),
-        Err(error) => {
-            tracing::error!(%error, machine, run, "an example does not run");
+pub(crate) async fn shown(site: &Site, machine: &str, run: &str) -> String {
+    let played = match play(site, machine, run).await {
+        Ok(played) => played,
+        Err(Unplayed::Refused(refusal)) => {
+            return format!("<p>{}</p>", escape(&refusal.to_string()));
+        }
+        Err(Unplayed::Silent(_)) => {
             return "<p>The simulation does not answer. Try again in a moment.</p>".to_owned();
         }
     };
     format!(
         "<pre tabindex=\"0\">{}</pre><p class=\"note\">{} Run on the simulated machine <a href=\"/machines/{machine}\">{machine}</a>.</p>",
-        escape(outcome.transcript().trim_end()),
-        bot_chat::ending(&outcome, Language::ENGLISH)
+        escape(&played.transcript),
+        bot_chat::ending(played.ending, Language::ENGLISH)
     )
 }
 
@@ -106,7 +102,7 @@ pub(crate) async fn one(State(site): Shared, Path(name): Path<String>) -> Respon
     };
     let example = site.bot.knowledge.examples.of(&page.command);
     let played = match example {
-        Some(Example { machine, run, .. }) => play(&site, machine, run).await,
+        Some(Example { machine, run, .. }) => shown(&site, machine, run).await,
         None => "<p>This page has no example.</p>".to_owned(),
     };
     let body = format!(
@@ -115,12 +111,12 @@ pub(crate) async fn one(State(site): Shared, Path(name): Path<String>) -> Respon
     );
     let title = format!("bonk {}", page.command);
     let summary = format!("`{title}`: {}", page.summary);
-    let shown =
+    let page =
         Page::new(format!("/cli/{name}"), &title, &summary, body).under("/cli", "Bonk commands");
-    let shown = if example.is_some() {
-        shown
+    let page = if example.is_some() {
+        page
     } else {
-        shown.unlisted()
+        page.unlisted()
     };
-    shown.render(&site).into_response()
+    page.render(&site).into_response()
 }

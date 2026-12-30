@@ -6,6 +6,7 @@ indexed = true
 application = "0"
 guild = "0"
 site = "https://discord.bonk-os.app"
+address = "https://bot.bonk-os.app"
 owner = "FantasmaGlad"
 product = "Bonk"
 repositories = ["Bonk", "bonk-catalog"]

@@ -64,7 +64,7 @@ pub async fn service(name: &str) -> Result<Service, Fault> {
     service_with(name, http, nowhere).await
 }
 
-fn folder(name: &str) -> PathBuf {
+pub fn folder(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 

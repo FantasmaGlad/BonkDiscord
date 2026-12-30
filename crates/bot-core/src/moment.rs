@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use time::OffsetDateTime;
 
 #[must_use]
 pub fn now() -> u64 {
+    before(Duration::ZERO)
+}
+
+#[must_use]
+pub fn before(elapsed: Duration) -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+        .map_or(0, |since| since.saturating_sub(elapsed).as_secs())
 }
 
 #[must_use]

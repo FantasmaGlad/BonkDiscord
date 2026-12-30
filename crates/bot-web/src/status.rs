@@ -41,6 +41,10 @@ impl Site {
         }
     }
 
+    pub(crate) fn running_since(&self) -> u64 {
+        moment::before(self.started.elapsed())
+    }
+
     pub(crate) fn catalog(&self) -> Option<Arc<Catalog>> {
         let catalog = self.bot.knowledge.catalog();
         catalog.is_loaded().then_some(catalog)
@@ -194,11 +198,7 @@ fn buttons(site: &Site) -> String {
 pub(crate) async fn page(State(site): Shared, Query(choice): Query<Choice>) -> Html<String> {
     let period = chosen(&choice);
     let hour = moment::hour_now();
-    let series = site
-        .bot
-        .store
-        .usage()
-        .series(hour, period.slots, period.hours);
+    let series = period.series(&site.bot.store.usage(), hour);
     let body = format!(
         "<div class=\"bar\">{}{}</div>\n{}\n{}\n{}",
         parts(&site),
@@ -245,10 +245,9 @@ pub(crate) async fn usage(State(site): Shared) -> Html<String> {
 pub(crate) async fn versions(State(site): Shared) -> Html<String> {
     let catalog = site.catalog();
     let catalog = catalog.as_deref();
-    let started = moment::now().saturating_sub(site.started.elapsed().as_secs());
     let rows = [
         ("Bot", site.version.to_owned()),
-        ("Running since", moment::stamp(started)),
+        ("Running since", moment::stamp(site.running_since())),
         ("SHA-256 of the bot", site.hashes.bot.clone()),
         ("Simulated Bonk", site.bot.knowledge.version.clone()),
         ("SHA-256 of Bonk", site.hashes.bonk.clone()),

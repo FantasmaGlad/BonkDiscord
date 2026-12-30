@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: Ask the bot for its state
         env:
-          ADDRESS: https://discord.bonk-os.app/ping
+          ADDRESS: https://bot.bonk-os.app/ping
         run: |
           for _ in 1 2 3 4 5 6; do
             if curl -fsS --max-time 20 "$ADDRESS"; then exit 0; fi

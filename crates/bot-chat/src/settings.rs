@@ -10,6 +10,8 @@ pub struct Settings {
     pub application: Id<ApplicationMarker>,
     pub guild: Id<GuildMarker>,
     pub site: String,
+    #[serde(default)]
+    address: Option<String>,
     pub owner: String,
     pub product: String,
     pub repositories: Vec<String>,
@@ -29,11 +31,10 @@ impl Settings {
         let is_address = |text: &str| {
             text.starts_with("https://") && text.chars().all(|c| c.is_ascii_graphic() && c != '"')
         };
-        if !is_address(&self.site) || self.site.ends_with('/') {
-            return Err(format!(
-                "site: {} is not the root of an HTTPS site",
-                self.site
-            ));
+        for (name, root) in [("site", self.site.as_str()), ("address", self.address())] {
+            if !is_address(root) || root.ends_with('/') {
+                return Err(format!("{name}: {root} is not the root of an HTTPS site"));
+            }
         }
         match &self.invite {
             Some(link) if !link.starts_with("https://discord.gg/") || !is_address(link) => {
@@ -41,6 +42,11 @@ impl Settings {
             }
             _ => Ok(()),
         }
+    }
+
+    #[must_use]
+    pub fn address(&self) -> &str {
+        self.address.as_deref().unwrap_or(&self.site)
     }
 
     #[must_use]

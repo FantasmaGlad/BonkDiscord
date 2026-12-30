@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 
 use bot_core::moment;
+use bot_store::Usage;
 
 const HOUR: u64 = 3600;
 const DAY: u64 = 24;
@@ -14,9 +15,15 @@ const FULL: u64 = 10_000;
 pub(crate) struct Period {
     pub(crate) id: &'static str,
     pub(crate) title: &'static str,
-    pub(crate) slots: usize,
+    slots: usize,
     pub(crate) hours: u64,
     major: u64,
+}
+
+impl Period {
+    pub(crate) fn series(self, usage: &Usage, hour: u64) -> Vec<u64> {
+        usage.series(hour, self.slots, self.hours)
+    }
 }
 
 pub(crate) const PERIODS: [Period; 3] = [
