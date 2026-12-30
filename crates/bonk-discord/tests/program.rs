@@ -11,6 +11,7 @@ type Checked = Result<(), Box<dyn Error>>;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_bonk-discord");
 const EXAMPLE: &str = include_str!("../../../deploy/config.example.toml");
+const AVAILABILITY: &str = include_str!("../../../.github/workflows/availability.yml");
 const KEY: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
 struct Host {
@@ -97,7 +98,14 @@ fn a_faulty_installation_fails_its_rehearsal() -> Checked {
     let site = Host::prepare("site", |config| {
         config.replace("https://discord.bonk-os.app", "http://x")
     })?;
-    assert!(error(&site.run("check")?).contains("not the root of an HTTPS site"));
+    assert!(error(&site.run("check")?).contains("site: http://x is not the root"));
+    for wrong in ["http://x", "https://x/", ""] {
+        let address = Host::prepare("address", |config| {
+            config.replace("https://bot.bonk-os.app", wrong)
+        })?;
+        let expected = format!("address: {wrong} is not the root of an HTTPS site");
+        assert!(error(&address.run("check")?).contains(&expected), "{wrong}");
+    }
     let invite = Host::prepare("invite", |config| {
         config.replace("owner =", "invite = \"https://example.org/\"\nowner =")
     })?;
@@ -152,12 +160,31 @@ fn the_addresses_to_check_come_from_any_valid_configuration() -> Checked {
     assert!(output.status.success(), "{}", error(&output));
     assert_eq!(
         String::from_utf8(output.stdout)?,
-        "local http://127.0.0.1:81/ping\npublic https://discord.bonk-os.app/ping\n"
+        "local http://127.0.0.1:81/ping\npublic https://bot.bonk-os.app/ping\n"
+    );
+    let alone = Host::prepare("one-address", |config| {
+        config.replace("address = \"https://bot.bonk-os.app\"\n", "")
+    })?;
+    assert_eq!(
+        String::from_utf8(alone.run("addresses")?.stdout)?,
+        "local http://127.0.0.1:8787/ping\npublic https://discord.bonk-os.app/ping\n"
     );
     let broken = Host::prepare("no-address", |config| config.replace("listen", "other"))?;
     let output = broken.run("addresses")?;
     assert!(!output.status.success() && output.stdout.is_empty());
     assert!(error(&output).contains("listen"), "{}", error(&output));
+    Ok(())
+}
+
+#[test]
+fn the_watch_outside_the_host_asks_the_address_of_the_bot() -> Checked {
+    let host = Host::prepare("outside", |config| config)?;
+    let known = String::from_utf8(host.run("addresses")?.stdout)?;
+    let public = known.lines().find_map(|line| line.strip_prefix("public "));
+    let mut lines = AVAILABILITY.lines().map(str::trim);
+    let asked = lines.find_map(|line| line.strip_prefix("ADDRESS: "));
+    assert_eq!(asked, Some("https://bot.bonk-os.app/ping"));
+    assert_eq!(asked, public);
     Ok(())
 }
 

@@ -25,8 +25,8 @@ struct Entry {
 
 fn feed(site: &Site, name: &str, path: &str, page: &str, entries: &[Entry]) -> impl IntoResponse {
     let root = &site.bot.settings.site;
-    let started = moment::now().saturating_sub(site.started.elapsed().as_secs());
-    let updated = entries.first().map_or(started, |entry| entry.updated);
+    let latest = entries.first().map(|entry| entry.updated);
+    let updated = latest.unwrap_or_else(|| site.running_since());
     let mut feed = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">\n<id>{root}{path}</id>\n<title>{name}</title>\n<updated>{}</updated>\n<author><name>Bonk</name></author>\n<link rel=\"self\" href=\"{root}{path}\"/>\n<link href=\"{root}{page}\"/>\n",
         moment::iso(updated)

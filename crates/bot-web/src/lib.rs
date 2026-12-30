@@ -8,6 +8,7 @@ mod chart;
 mod commands;
 mod discord;
 mod errors;
+mod examples;
 mod feeds;
 mod github;
 mod incidents;
@@ -101,7 +102,9 @@ fn files() -> Router<Arc<Site>> {
 fn data() -> Router<Arc<Site>> {
     Router::new()
         .route("/api", get(api::status))
+        .route("/api/service", get(api::service))
         .route("/api/cli", get(api::cli))
+        .route("/api/examples", get(api::examples))
         .route("/api/images", get(api::images))
         .route("/api/hash/{sha256}", get(api::hash))
         .route("/api/changes", get(api::changes))

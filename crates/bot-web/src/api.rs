@@ -8,15 +8,19 @@ use axum::http::{StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use bot_catalog::{Catalog, Image, Query as Filter, Sum, Verdict};
+use bot_chat::Bot;
 use bot_core::{Component, moment};
 use bot_simulation::COMMANDS;
 use bot_text::Language;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::chart::PERIODS;
+use crate::examples::{EVERY_DISK, Played, play};
 use crate::incidents::latest_first;
 use crate::pager::{Pager, Turn};
-use crate::{Shared, discord};
+use crate::visitors::{BURST, PER_MINUTE};
+use crate::{Shared, Site, discord};
 
 const PAGE: usize = 50;
 const PUBLICATIONS: usize = 10;
@@ -56,9 +60,13 @@ fn refuse(code: StatusCode, why: &str) -> Response {
     (code, Json(json!({"error": why}))).into_response()
 }
 
-fn no_catalog() -> Response {
-    let refusal = refuse(StatusCode::SERVICE_UNAVAILABLE, "no catalog is loaded");
+fn unavailable(why: &str) -> Response {
+    let refusal = refuse(StatusCode::SERVICE_UNAVAILABLE, why);
     ([(header::CACHE_CONTROL, "no-store")], refusal).into_response()
+}
+
+fn no_catalog() -> Response {
+    unavailable("no catalog is loaded")
 }
 
 pub(crate) async fn status(State(site): Shared) -> Json<Value> {
@@ -71,6 +79,9 @@ pub(crate) async fn status(State(site): Shared) -> Json<Value> {
         .into_iter()
         .map(|part| (part.id().to_owned(), json!(site.works(part))))
         .collect();
+    let periods = PERIODS.map(|period| {
+        json!({"id": period.id, "hours": period.hours, "values": period.series(&usage, hour)})
+    });
     let availability = health.availability(moment::now() / 60);
     Json(json!({
         "schema_version": 4,
@@ -78,6 +89,7 @@ pub(crate) async fn status(State(site): Shared) -> Json<Value> {
         "version": site.version,
         "bonk": site.bot.knowledge.version,
         "sha256": {"bot": site.hashes.bot, "bonk": site.hashes.bonk},
+        "started": site.running_since(),
         "uptime_seconds": site.started.elapsed().as_secs(),
         "parts": parts,
         "availability_hundredths_of_percent": availability,
@@ -90,6 +102,19 @@ pub(crate) async fn status(State(site): Shared) -> Json<Value> {
         "commands_since": usage.since().map(|hour| moment::day(hour * 3600)),
         "commands_by_name": usage.totals(),
         "commands_last_day": usage.series(hour, 24, 1),
+        "usage": periods,
+    }))
+}
+
+pub(crate) async fn service(State(site): Shared) -> Json<Value> {
+    let settings = &site.bot.settings;
+    Json(json!({
+        "schema_version": 1,
+        "site": settings.site,
+        "invite": settings.invite,
+        "install": settings.install_link(),
+        "limits": {"burst": BURST, "per_minute": PER_MINUTE},
+        "tolerated_minutes": Bot::TOLERATED_MINUTES,
     }))
 }
 
@@ -107,10 +132,49 @@ pub(crate) async fn cli(State(site): Shared) -> Json<Value> {
         "bonk": knowledge.version,
         "discord": discord::commands(&site),
         "machines": machines.collect::<Vec<_>>(),
+        "samples": site.bot.simulator.sandbox().sample_names().collect::<Vec<_>>(),
         "commands": knowledge.reference.pages,
         "refused": refused.collect::<Vec<_>>(),
         "errors": knowledge.codes.all(),
     }))
+}
+
+fn entry(machine: &str, run: &str, played: &Played) -> Value {
+    json!({
+        "machine": machine, "run": run, "transcript": played.transcript,
+        "exit_code": played.ending.exit_code(), "ending": played.ending.id(),
+    })
+}
+
+async fn played(site: &Site, machine: &str, run: &str) -> Option<Value> {
+    let played = play(site, machine, run).await.ok()?.finished()?;
+    Some(entry(machine, run, &played))
+}
+
+async fn every_example(site: &Site) -> Option<Value> {
+    let mut commands = Vec::new();
+    for example in site.bot.knowledge.examples.all() {
+        let mut entry = played(site, &example.machine, &example.run).await?;
+        entry["command"] = json!(example.command);
+        commands.push(entry);
+    }
+    let mut machines = Vec::new();
+    for machine in site.bot.simulator.machines().all() {
+        machines.push(played(site, &machine.id, EVERY_DISK).await?);
+    }
+    Some(json!({
+        "schema_version": 1,
+        "bonk": site.bot.knowledge.version,
+        "commands": commands,
+        "machines": machines,
+    }))
+}
+
+pub(crate) async fn examples(State(site): Shared) -> Response {
+    match every_example(&site).await {
+        Some(examples) => Json(examples).into_response(),
+        None => unavailable("an example does not answer"),
+    }
 }
 
 fn describe(image: &Image) -> Value {
@@ -211,4 +275,28 @@ pub(crate) async fn incidents(State(site): Shared) -> Json<Value> {
         json!({"part": incident.component, "started": moment::iso(incident.started * 60), "ended": ended})
     });
     Json(json!({"schema_version": 1, "incidents": shown.collect::<Vec<_>>()}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bot_simulation::Ending;
+
+    #[test]
+    fn an_example_is_given_raw_with_its_ending() {
+        let transcript = "$ bonk info '<b>'\n[E1003] \"a\" & b";
+        for (ending, code, id) in [
+            (Ending::Exit(3), json!(3), "exit"),
+            (Ending::Output, Value::Null, "output"),
+            (Ending::Resource, Value::Null, "resource"),
+        ] {
+            let transcript = transcript.to_owned();
+            let given = entry("m", "info '<b>'", &Played { transcript, ending });
+            assert_eq!(
+                given,
+                json!({"machine": "m", "run": "info '<b>'", "exit_code": code, "ending": id,
+                    "transcript": "$ bonk info '<b>'\n[E1003] \"a\" & b"})
+            );
+        }
+    }
 }

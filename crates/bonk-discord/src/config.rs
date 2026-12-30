@@ -78,8 +78,8 @@ impl Config {
     }
 
     pub(crate) fn addresses(&self) -> String {
-        let (listen, site) = (self.listen, &self.discord.site);
-        format!("local http://{listen}/ping\npublic {site}/ping\n")
+        let (listen, address) = (self.listen, self.discord.address());
+        format!("local http://{listen}/ping\npublic {address}/ping\n")
     }
 }
 

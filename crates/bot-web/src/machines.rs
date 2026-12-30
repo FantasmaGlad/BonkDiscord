@@ -5,7 +5,8 @@ use axum::extract::{Path, State};
 use axum::response::{Html, IntoResponse, Response};
 
 use crate::Shared;
-use crate::commands::play;
+use crate::commands::shown;
+use crate::examples::EVERY_DISK;
 use crate::missing::missing;
 use crate::page::{Page, escape};
 
@@ -45,7 +46,7 @@ pub(crate) async fn one(State(site): Shared, Path(id): Path<String>) -> Response
     let Some(machine) = site.bot.simulator.machines().find(&id) else {
         return missing(&site);
     };
-    let body = play(&site, &machine.id, "bonk list --all").await;
+    let body = shown(&site, &machine.id, EVERY_DISK).await;
     let summary = format!(
         "A simulated machine of the Bonk Discord bot: {}.",
         machine.summary

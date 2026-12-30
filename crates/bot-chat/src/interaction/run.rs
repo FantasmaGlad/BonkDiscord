@@ -77,18 +77,17 @@ fn explain(ask: &Ask, refusal: &Refusal) -> String {
 }
 
 #[must_use]
-pub fn ending(outcome: &Outcome, language: Language) -> String {
-    match outcome.ending() {
-        Ending::Time => language.text("ending.time").to_owned(),
-        Ending::Output => language.text("ending.output").to_owned(),
-        Ending::Resource => language.text("ending.resource").to_owned(),
-        Ending::Exit(code) => language.fill("ending.exit", &[("code", &code)]),
+pub fn ending(ending: Ending, language: Language) -> String {
+    let key = format!("ending.{}", ending.id());
+    match ending.exit_code() {
+        Some(code) => language.fill(&key, &[("code", &code)]),
+        None => language.text(&key).to_owned(),
     }
 }
 
 fn show(ask: &Ask, title: &str, outcome: &Outcome) -> Reply {
     let transcript = outcome.transcript();
-    let mut end = ending(outcome, ask.language);
+    let mut end = ending(outcome.ending(), ask.language);
     if transcript.contains("[E5005]") {
         end = format!("{end} {}", ask.text("run.dry"));
     }

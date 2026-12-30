@@ -3,6 +3,7 @@
 
 mod answers;
 mod catalog;
+mod contract;
 mod delivery;
 mod feeds;
 mod followers;

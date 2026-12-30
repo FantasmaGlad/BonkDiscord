@@ -28,6 +28,26 @@ pub enum Ending {
     Exit(i32),
 }
 
+impl Ending {
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Time => "time",
+            Self::Output => "output",
+            Self::Resource => "resource",
+            Self::Exit(_) => "exit",
+        }
+    }
+
+    #[must_use]
+    pub fn exit_code(self) -> Option<i32> {
+        match self {
+            Self::Exit(code) => Some(code),
+            Self::Time | Self::Output | Self::Resource => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Outcome {
     pub steps: Vec<(String, Step)>,
