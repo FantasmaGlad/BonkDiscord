@@ -9,7 +9,7 @@ pub(super) fn invite(ask: &Ask) -> Reply {
     if settings.invite.is_none() {
         return ask.refuse("invite.none");
     }
-    let page = format!("{}/join", settings.site);
+    let page = settings.page("join");
     let title = ask.text("invite.title");
     Reply::public(format!("**{title}**\n{page}")).link(ask.text("invite.link"), &page)
 }

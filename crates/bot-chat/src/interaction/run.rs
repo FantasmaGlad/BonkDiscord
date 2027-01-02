@@ -76,8 +76,7 @@ fn explain(ask: &Ask, refusal: &Refusal) -> String {
     }
 }
 
-#[must_use]
-pub fn ending(ending: Ending, language: Language) -> String {
+fn ending(ending: Ending, language: Language) -> String {
     let key = format!("ending.{}", ending.id());
     match ending.exit_code() {
         Some(code) => language.fill(&key, &[("code", &code)]),

@@ -28,6 +28,6 @@ pub(super) fn help(ask: &Ask) -> Reply {
         text::code_block("text", &examples),
         ask.text("help.menu")
     );
-    let page = format!("{}/cli", bot.settings.site);
+    let page = bot.settings.page("cli");
     Reply::private(shown).link(ask.text("help.link"), &page)
 }

@@ -18,8 +18,6 @@ pub(crate) struct Config {
     pub(crate) listen: SocketAddr,
     pub(crate) public_key: String,
     #[serde(default)]
-    pub(crate) indexed: bool,
-    #[serde(default)]
     pub(crate) paths: Paths,
     pub(crate) discord: Settings,
 }
@@ -75,6 +73,12 @@ impl Config {
             .check()
             .map_err(|error| format!("{}: {error}", path.display()))?;
         Ok(config)
+    }
+
+    pub(crate) fn warn_of_what_is_missing(&self) {
+        if !self.discord.has_own_address() {
+            tracing::warn!("discord.address is not set: the address of the website is used");
+        }
     }
 
     pub(crate) fn addresses(&self) -> String {

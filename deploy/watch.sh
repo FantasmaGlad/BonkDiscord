@@ -17,7 +17,9 @@ fails() {
 }
 
 probe() {
-  if curl -fsS --max-time 10 -o /dev/null "$2"; then passes "$1" "$3 answers again."; else fails "$1" "$3 does not answer"; fi
+  local code
+  code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$2") || code=
+  if [ "$code" = 200 ]; then passes "$1" "$3 answers again."; else fails "$1" "$3 does not answer"; fi
 }
 
 if found=$(addresses); then

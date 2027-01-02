@@ -3,8 +3,8 @@
 
 use bot_chat::commands;
 use bot_core::Knowledge;
+use bot_http::PublicKey;
 use bot_simulation::{Script, Simulator};
-use bot_web::PublicKey;
 
 use crate::Fault;
 use crate::assembly;

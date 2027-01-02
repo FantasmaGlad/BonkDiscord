@@ -23,6 +23,5 @@ mod text;
 pub use bot::{Bot, Parts};
 pub use definitions::{ChatCommand, Commands, commands, listing};
 pub use interaction::respond;
-pub use interaction::run::ending;
 pub use mention::{answer_mention, listen};
 pub use settings::{Channels, Roles, Settings};

@@ -10,9 +10,10 @@
 
 <p align="center">
   <a href="https://discord.com/oauth2/authorize?client_id=1586737515727949866"><b>Add the bot</b></a>,
-  <a href="https://discord.bonk-os.app/join"><b>Join the server</b></a>,
-  <a href="https://discord.bonk-os.app">discord.bonk-os.app</a>,
-  <a href="https://discord.bonk-os.app/discord">Bot commands</a>,
+  <a href="https://discord.bonk-os.app/join/"><b>Join the server</b></a>,
+  <a href="https://discord.bonk-os.app/">Website</a>,
+  <a href="https://discord.bonk-os.app/discord/">Bot commands</a>,
+  <a href="https://discord.bonk-os.app/developers/">API and feeds</a>,
   <a href="https://bonk-os.app">Bonk</a>
 </p>
 
@@ -21,16 +22,18 @@
 </p>
 
 <p align="center">
-  <a href="https://discord.bonk-os.app/join"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the Discord server"></a>
+  <a href="https://discord.bonk-os.app/join/"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Join the Discord server"></a>
   <a href="https://github.com/FantasmaGlad/BonkDiscord/actions/workflows/ci.yml"><img src="https://github.com/FantasmaGlad/BonkDiscord/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://discord.bonk-os.app"><img src="https://discord.bonk-os.app/badge.svg" alt="Bot: active"></a>
-  <a href="https://discord.bonk-os.app"><img src="https://discord.bonk-os.app/badge/servers.svg" alt="Servers"></a>
-  <a href="https://discord.bonk-os.app/usage"><img src="https://discord.bonk-os.app/badge/commands.svg" alt="Commands, all time"></a>
+  <a href="https://discord.bonk-os.app/"><img src="https://bot.bonk-os.app/badge.svg" alt="Bot: active"></a>
+  <a href="https://discord.bonk-os.app/"><img src="https://bot.bonk-os.app/badge/servers.svg" alt="Servers"></a>
+  <a href="https://discord.bonk-os.app/usage/"><img src="https://bot.bonk-os.app/badge/commands.svg" alt="Commands, all time"></a>
 </p>
 
 ## Use
 
 The bot is added to a server or to an account, and answers in French or English after the language of each member. On a server, `/setup` chooses what it announces: changes of the signed catalog for the systems picked, releases of Bonk, outages of the bot.
+
+The bot answers at [bot.bonk-os.app](https://bot.bonk-os.app/api): commands of Discord, events of GitHub, read-only JSON, Atom feeds and badges. The pages of [discord.bonk-os.app](https://discord.bonk-os.app/) are built from that JSON by [BonkDiscordWeb](https://github.com/FantasmaGlad/BonkDiscordWeb).
 
 ## Download
 
@@ -60,4 +63,5 @@ Report a vulnerability as described in [SECURITY.md](docs/SECURITY.md). Contribu
 | <img src="docs/icons/gentoo.svg" width="20" height="20" valign="middle" alt="bonk-overlay">&nbsp;**[bonk-overlay](https://github.com/FantasmaGlad/bonk-overlay)** | [packages.bonk-os.app](https://packages.bonk-os.app/#portage) | Gentoo overlay |
 | <img src="docs/bonk.png" width="20" height="20" valign="middle" alt="bonk-security">&nbsp;**[bonk-security](https://github.com/FantasmaGlad/bonk-security)** | [security.bonk-os.app](https://security.bonk-os.app) | security site |
 | <img src="docs/icons/bonk-collaboration.png" width="20" height="20" valign="middle" alt="bonk-collaboration">&nbsp;**[bonk-collaboration](https://github.com/FantasmaGlad/bonk-collaboration)** | [docs.bonk-os.app](https://docs.bonk-os.app) | project documentation |
-| <img src="docs/icons/discord.svg" width="20" height="20" valign="middle" alt="BonkDiscord">&nbsp;**[BonkDiscord](https://github.com/FantasmaGlad/BonkDiscord)** | [discord.bonk-os.app](https://discord.bonk-os.app) | Discord bot |
+| <img src="docs/icons/discord.svg" width="20" height="20" valign="middle" alt="BonkDiscord">&nbsp;**[BonkDiscord](https://github.com/FantasmaGlad/BonkDiscord)** | [bot.bonk-os.app](https://bot.bonk-os.app/api) | Discord bot |
+| <img src="docs/icons/discord.svg" width="20" height="20" valign="middle" alt="BonkDiscordWeb">&nbsp;**[BonkDiscordWeb](https://github.com/FantasmaGlad/BonkDiscordWeb)** | [discord.bonk-os.app](https://discord.bonk-os.app) | website of the Discord bot |

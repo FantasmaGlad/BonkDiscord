@@ -15,7 +15,6 @@ path = [
     "README.md",
     "clippy.toml",
     "crates/*/Cargo.toml",
-    "crates/bot-web/pages/*.html",
     "data/**",
     "deploy/config.example.toml",
     "deploy/debian/lintian-overrides",
@@ -31,6 +30,6 @@ SPDX-FileCopyrightText = "2026 FantasmaGlad"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = ["docs/icons/*", "docs/bonk.png", "crates/bot-web/assets/*"]
+path = ["docs/icons/*", "docs/bonk.png"]
 SPDX-FileCopyrightText = "The owner of each mark"
 SPDX-License-Identifier = "LicenseRef-Others"

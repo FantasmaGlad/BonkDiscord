@@ -132,6 +132,31 @@ fn a_key_of_another_version_is_named_and_does_not_stop_the_service() -> Checked 
 }
 
 #[test]
+fn the_configuration_of_the_version_with_pages_is_still_read() -> Checked {
+    let host = Host::prepare("with-pages", |config| {
+        config.replace("\n[discord]", "indexed = true\n\n[discord]")
+    })?;
+    let output = host.run("check")?;
+    assert!(output.status.success(), "{}", error(&output));
+    assert!(error(&output).contains("key=indexed"), "{}", error(&output));
+    Ok(())
+}
+
+#[test]
+fn a_bot_without_an_address_of_its_own_says_so_and_works() -> Checked {
+    const WARNING: &str = "discord.address is not set";
+    let host = Host::prepare("own-address", |config| config)?;
+    assert!(!error(&host.run("serve")?).contains(WARNING));
+    let alone = Host::prepare("no-own-address", |config| {
+        config.replace("address = \"https://bot.bonk-os.app\"\n", "")
+    })?;
+    assert!(error(&alone.run("serve")?).contains(WARNING));
+    let output = alone.run("check")?;
+    assert!(output.status.success(), "{}", error(&output));
+    Ok(())
+}
+
+#[test]
 fn an_unpacked_package_is_rehearsed_under_the_configuration_in_place() -> Checked {
     let host = Host::prepare("tree", |config| config)?;
     let tree = host.unpack()?;
@@ -185,6 +210,46 @@ fn the_watch_outside_the_host_asks_the_address_of_the_bot() -> Checked {
     let asked = lines.find_map(|line| line.strip_prefix("ADDRESS: "));
     assert_eq!(asked, Some("https://bot.bonk-os.app/ping"));
     assert_eq!(asked, public);
+    Ok(())
+}
+
+#[test]
+fn the_watch_outside_the_host_accepts_only_200_without_a_redirection() -> Checked {
+    const STAND_INS: &str = r#"
+sleep() { :; }
+curl() {
+  for option; do
+    case $option in
+      --location* | --follow | -L* | -[!-]*L*) echo 200; return ;;
+    esac
+  done
+  echo "$ANSWER"
+}
+"#;
+    let (_, script) = AVAILABILITY
+        .split_once("run: |\n")
+        .ok_or("the watch runs no script")?;
+    for (answer, accepted) in [
+        ("200", true),
+        ("000", false),
+        ("204", false),
+        ("301", false),
+        ("308", false),
+        ("404", false),
+        ("503", false),
+    ] {
+        let output = Command::new("bash")
+            .args(["-ec", &format!("{STAND_INS}{script}")])
+            .env("ANSWER", answer)
+            .env("ADDRESS", "https://bot.example.org/ping")
+            .output()?;
+        assert_eq!(
+            output.status.success(),
+            accepted,
+            "{answer}: {}",
+            error(&output)
+        );
+    }
     Ok(())
 }
 
