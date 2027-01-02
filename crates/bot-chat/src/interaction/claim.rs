@@ -59,9 +59,11 @@ async fn take(ask: &Ask, board: &mut Board, thread: u64) -> Sent<Reply> {
     bot.load_claims(board).await;
     let own = |seat: &Seat| seat.claim().is_some_and(|claim| claim.member == ask.member);
     let other = board.iter().find(|(_, seat)| own(seat));
-    if let Some((other, _)) = other {
+    if let Some(other) = other.map(|(other, _)| *other)
+        && own(&bot.read_again(board, other).await?)
+    {
         return Ok(Reply::private(
-            ask.fill("claim.another", &[("thread", other)]),
+            ask.fill("claim.another", &[("thread", &other)]),
         ));
     }
     let claim = Claim::new(ask.member, moment::now());
