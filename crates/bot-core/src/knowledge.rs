@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use bot_catalog::{Catalog, History, Publication};
 use bot_github::Release;
-use bot_knowledge::{Codes, Examples, Reference, Setup};
+use bot_knowledge::{Codes, Examples, Guides, Reference, Setup};
 
 pub struct Knowledge {
     pub version: String,
@@ -13,6 +13,7 @@ pub struct Knowledge {
     pub reference: Reference,
     pub setup: Setup,
     pub examples: Examples,
+    pub guides: Guides,
     catalog: RwLock<Arc<Catalog>>,
     history: RwLock<Arc<History>>,
     release: RwLock<Option<Arc<Release>>>,
@@ -26,6 +27,7 @@ impl Knowledge {
         reference: Reference,
         setup: Setup,
         examples: Examples,
+        guides: Guides,
     ) -> Self {
         Self {
             version,
@@ -33,6 +35,7 @@ impl Knowledge {
             reference,
             setup,
             examples,
+            guides,
             catalog: RwLock::default(),
             history: RwLock::default(),
             release: RwLock::default(),

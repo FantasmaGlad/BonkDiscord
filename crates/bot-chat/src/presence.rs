@@ -11,6 +11,7 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::GuildMarker;
 
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::delivery::Topic;
 
 impl Bot {
@@ -60,7 +61,7 @@ impl Bot {
         if self.is_blocked(Some(server))
             && let Err(error) = self.http.leave_guild(server).await
         {
-            tracing::error!(%error, "a blocked server is not left");
+            tracing::error!(error = cause(&error), "a blocked server is not left");
         }
     }
 

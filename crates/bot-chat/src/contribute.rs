@@ -11,15 +11,17 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::{ChannelMarker, TagMarker};
 
 use crate::bot::Bot;
-use crate::refused::{self, UNKNOWN_CHANNEL};
+use crate::cause::cause;
+use crate::claim::{Board, Card, Seat, is_claimable};
+use crate::refused::{self, Sent, UNKNOWN_CHANNEL};
+use crate::reply::Reply;
 use crate::text;
 
 const TITLE: usize = 100;
 const BODY: usize = 1500;
 const MAX_TAGS: usize = 5;
 const TOLD_CLOSED: i64 = 0;
-
-type Sent<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+const CLAIMABLE: &str = "claimable";
 
 struct Tag {
     id: Id<TagMarker>,
@@ -38,6 +40,9 @@ fn digest(topic: &Topic) -> i64 {
     for part in [&topic.title, &topic.body].into_iter().chain(&topic.labels) {
         content.update(part.len().to_be_bytes());
         content.update(part);
+    }
+    if is_claimable(topic) {
+        content.update(CLAIMABLE);
     }
     let mut start = [0; 8];
     start.copy_from_slice(&content.finalize()[..8]);
@@ -63,6 +68,27 @@ fn body(topic: &Topic) -> String {
         topic.url,
         text::foreign(&topic.body, BODY)
     )
+}
+
+fn seated(topic: &Topic, seat: Seat) -> Seat {
+    match seat {
+        _ if !is_claimable(topic) => Seat::Absent,
+        Seat::Absent => Seat::Free,
+        seat => seat,
+    }
+}
+
+fn shown(topic: &Topic, seat: Seat) -> Reply {
+    if seat == Seat::Absent {
+        Reply::public(body(topic))
+    } else {
+        let card = Card {
+            claim: seat.claim(),
+            body: body(topic),
+            url: topic.url.clone(),
+        };
+        card.reply()
+    }
 }
 
 fn tags_of(topic: &Topic, known: &[Tag]) -> Vec<Id<TagMarker>> {
@@ -110,54 +136,71 @@ impl Bot {
                 if topic.merged {
                     self.merged(&topic).await;
                 }
-                let _turn = self.forum.lock().await;
-                self.follow(&topic).await;
+                let mut board = self.forum.lock().await;
+                self.follow(&mut board, &topic).await;
             }
         }
     }
 
     pub async fn sync_forum(&self) {
-        let _turn = self.forum.lock().await;
+        let mut board = self.forum.lock().await;
         let mut open = HashSet::new();
         let mut read = HashSet::new();
         for repository in &self.settings.repositories {
             let topics = match self.github.open_topics(repository).await {
                 Ok(topics) => topics,
                 Err(error) => {
-                    tracing::warn!(%error, repository, "open topics are not read");
+                    tracing::warn!(
+                        error = cause(&error),
+                        repository,
+                        "open topics are not read"
+                    );
                     continue;
                 }
             };
             read.insert(repository);
             for topic in topics {
                 open.insert(id_of(&topic.key));
-                self.follow(&topic).await;
+                self.follow(&mut board, &topic).await;
             }
         }
         for (id, _) in self.store.posts() {
             if read.contains(&id.repository) && !open.contains(&id) {
-                self.close_missing(&id).await;
+                self.close_missing(&mut board, &id).await;
             }
         }
     }
 
-    async fn close_missing(&self, id: &TopicId) {
+    async fn close_missing(&self, board: &mut Board, id: &TopicId) {
         match self.github.topic(&id.repository, id.number).await {
             Ok(topic) if topic.open => {}
-            Ok(topic) => self.follow(&topic).await,
-            Err(ClientError::NotFound) => self.store.forget_post(id),
-            Err(error) => tracing::warn!(%error, "a closed topic is not read"),
+            Ok(topic) => self.follow(board, &topic).await,
+            Err(ClientError::NotFound) => self.forget(board, id).await,
+            Err(error) => tracing::warn!(error = cause(&error), "a closed topic is not read"),
         }
     }
 
-    async fn follow(&self, topic: &Topic) {
+    async fn forget(&self, board: &mut Board, id: &TopicId) {
+        let Some(post) = self.store.post(id) else {
+            return;
+        };
+        match self.clear(board, post.thread).await {
+            Ok(()) => self.store.forget_post(id),
+            Err(error) => tracing::warn!(error = cause(&*error), "a claim is not erased"),
+        }
+    }
+
+    async fn follow(&self, board: &mut Board, topic: &Topic) {
         let id = id_of(&topic.key);
         let done = match (self.store.post(&id), topic.open) {
             (None, false) => Ok(()),
-            (None, true) => self.open_post(&id, topic).await,
-            (Some(post), false) => self.close_post(&id, topic, post).await,
-            (Some(post), true) if post.digest == digest(topic) => Ok(()),
-            (Some(post), true) => self.update_post(&id, topic, post).await,
+            (None, true) => self.open_post(board, &id, topic).await,
+            (Some(post), false) => self.close_post(board, &id, topic, post).await,
+            (Some(post), true) if post.digest == digest(topic) => {
+                self.offer(topic, post.thread).await;
+                Ok(())
+            }
+            (Some(post), true) => self.update_post(board, &id, topic, post).await,
         };
         let Err(error) = done else { return };
         let missing = error.downcast_ref().and_then(refused::code) == Some(UNKNOWN_CHANNEL);
@@ -169,7 +212,12 @@ impl Bot {
             );
             self.store.forget_post(&id);
         } else {
-            tracing::warn!(%error, repository = id.repository, number = id.number, "a post is not updated");
+            tracing::warn!(
+                error = cause(&*error),
+                repository = id.repository,
+                number = id.number,
+                "a post is not updated"
+            );
         }
     }
 
@@ -190,14 +238,17 @@ impl Bot {
             .collect())
     }
 
-    async fn open_post(&self, id: &TopicId, topic: &Topic) -> Sent<()> {
+    async fn open_post(&self, board: &mut Board, id: &TopicId, topic: &Topic) -> Sent<()> {
         let tags = tags_of(topic, &self.known_tags().await?);
+        let seat = seated(topic, Seat::Absent);
+        let reply = shown(topic, seat);
         let thread = self
             .http
             .create_forum_thread(self.settings.channels.contribute, &title(topic))
             .applied_tags(&tags)
             .message()
-            .content(&body(topic))
+            .content(&reply.content())
+            .components(&reply.components())
             .flags(MessageFlags::SUPPRESS_EMBEDS)
             .allowed_mentions(Some(&AllowedMentions::default()))
             .await?
@@ -208,10 +259,18 @@ impl Bot {
             digest: digest(topic),
         };
         self.store.save_post(id, post);
+        board.insert(post.thread, seat);
+        self.offer(topic, post.thread).await;
         Ok(())
     }
 
-    async fn update_post(&self, id: &TopicId, topic: &Topic, post: Post) -> Sent<()> {
+    async fn update_post(
+        &self,
+        board: &mut Board,
+        id: &TopicId,
+        topic: &Topic,
+        post: Post,
+    ) -> Sent<()> {
         let tags = tags_of(topic, &self.known_tags().await?);
         let thread: Id<ChannelMarker> = Id::new(post.thread);
         self.http
@@ -220,17 +279,26 @@ impl Bot {
             .name(&title(topic))
             .applied_tags(Some(&tags))
             .await?;
-        self.http
-            .update_message(thread, thread.cast())
-            .content(Some(&body(topic)))
-            .allowed_mentions(Some(&AllowedMentions::default()))
-            .await?;
+        let seat = if is_claimable(topic) {
+            seated(topic, self.seat_on(board, post.thread).await?)
+        } else {
+            Seat::Absent
+        };
+        self.edit(post.thread, &shown(topic, seat)).await?;
+        board.insert(post.thread, seat);
         let digest = digest(topic);
         self.store.save_post(id, Post { digest, ..post });
+        self.offer(topic, post.thread).await;
         Ok(())
     }
 
-    async fn close_post(&self, id: &TopicId, topic: &Topic, post: Post) -> Sent<()> {
+    async fn close_post(
+        &self,
+        board: &mut Board,
+        id: &TopicId,
+        topic: &Topic,
+        post: Post,
+    ) -> Sent<()> {
         let thread: Id<ChannelMarker> = Id::new(post.thread);
         let end = match (topic.kind, topic.merged) {
             (Kind::PullRequest, true) => "Merged on GitHub.",
@@ -241,6 +309,7 @@ impl Bot {
             let digest = TOLD_CLOSED;
             self.store.save_post(id, Post { digest, ..post });
         }
+        self.clear(board, post.thread).await?;
         self.http
             .update_thread(thread)
             .archived(true)
@@ -248,5 +317,20 @@ impl Bot {
             .await?;
         self.store.forget_post(id);
         Ok(())
+    }
+
+    async fn offer(&self, topic: &Topic, thread: u64) {
+        let Some(role) = self.settings.roles.claims.filter(|_| is_claimable(topic)) else {
+            return;
+        };
+        let key = format!("{} {} claimable", topic.key.repository, topic.key.number);
+        let mentions = AllowedMentions {
+            roles: vec![role],
+            ..AllowedMentions::default()
+        };
+        let line = format!("<@&{role}>, this issue can be claimed.");
+        if !self.store.is_announced(&key) && self.call(Id::new(thread), &line, &mentions).await {
+            self.store.announced(&key);
+        }
     }
 }

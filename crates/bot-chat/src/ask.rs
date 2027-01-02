@@ -21,11 +21,15 @@ pub(crate) struct Ask {
     pub(crate) member: u64,
     pub(crate) server: Option<u64>,
     pub(crate) manages: bool,
+    pub(crate) moderates: bool,
+}
+
+fn held(interaction: &Interaction) -> Option<Permissions> {
+    interaction.member.as_ref()?.permissions
 }
 
 fn manages(interaction: &Interaction) -> bool {
-    let member = interaction.member.as_ref();
-    let held = member.and_then(|member| member.permissions);
+    let held = held(interaction);
     let needed = Permissions::MANAGE_GUILD.union(Permissions::ADMINISTRATOR);
     interaction.guild_id.is_some() && held.is_some_and(|held| held.intersects(needed))
 }
@@ -39,6 +43,8 @@ impl Ask {
             member: interaction.author_id().map_or(0, |id| id.get()),
             server: interaction.guild_id.map(Id::get),
             manages: manages(interaction),
+            moderates: held(interaction)
+                .is_some_and(|held| held.contains(Permissions::MANAGE_MESSAGES)),
         }
     }
 

@@ -4,7 +4,12 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinSet};
+
+#[must_use]
+pub fn ended(error: &JoinError) -> &'static str {
+    if error.is_panic() { "a panic" } else { "a cut" }
+}
 
 #[derive(Default)]
 pub struct Work(Mutex<JoinSet<()>>);
@@ -12,9 +17,9 @@ pub struct Work(Mutex<JoinSet<()>>);
 impl Work {
     pub fn start(&self, task: impl Future<Output = ()> + Send + 'static) {
         let mut tasks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        while let Some(ended) = tasks.try_join_next() {
-            if let Err(error) = ended {
-                tracing::error!(%error, "a task failed");
+        while let Some(end) = tasks.try_join_next() {
+            if let Err(error) = end {
+                tracing::error!(error = ended(&error), "a task failed");
             }
         }
         tasks.spawn(task);
@@ -35,6 +40,16 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
+
+    #[tokio::test]
+    async fn the_text_of_a_panic_is_not_told() {
+        let text = String::from("KX-7781");
+        let failed = tokio::spawn(async move { assert!(text.is_empty(), "{text}") }).await;
+        assert_eq!(failed.as_ref().err().map(ended), Some("a panic"));
+        let cut = tokio::spawn(std::future::pending::<()>());
+        cut.abort();
+        assert_eq!(cut.await.as_ref().err().map(ended), Some("a cut"));
+    }
 
     #[tokio::test]
     async fn a_stop_waits_for_what_is_started() {

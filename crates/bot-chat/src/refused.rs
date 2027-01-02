@@ -4,8 +4,11 @@
 use twilight_http::api_error::ApiError;
 use twilight_http::error::{Error, ErrorType};
 
+pub(crate) type Sent<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
 pub(crate) const UNKNOWN_CHANNEL: u64 = 10_003;
 const UNKNOWN_SERVER: u64 = 10_004;
+pub(crate) const UNKNOWN_MESSAGE: u64 = 10_008;
 const MISSING_ACCESS: u64 = 50_001;
 const MISSING_PERMISSIONS: u64 = 50_013;
 const UNKNOWN_USER: u64 = 10_013;

@@ -33,6 +33,8 @@
 
 The bot is added to a server or to an account, and answers in French or English after the language of each member. On a server, `/setup` chooses what it announces: changes of the signed catalog for the systems picked, releases of Bonk, outages of the bot.
 
+On the Bonk server, it explains the error codes written in the help channels, keeps one post for each open issue, which a member claims for 14 days when it is labeled `important`, and lists the guides of [bonk-os.app](https://bonk-os.app/docs/).
+
 The bot answers at [bot.bonk-os.app](https://bot.bonk-os.app/api): commands of Discord, events of GitHub, read-only JSON, Atom feeds and badges. The pages of [discord.bonk-os.app](https://discord.bonk-os.app/) are built from that JSON by [BonkDiscordWeb](https://github.com/FantasmaGlad/BonkDiscordWeb).
 
 ## Download

@@ -3,6 +3,7 @@
 
 mod attachment;
 mod bonk;
+mod claim;
 mod complete;
 mod component;
 mod diagnose;
@@ -21,6 +22,8 @@ mod options;
 mod recommend;
 pub(crate) mod run;
 pub(crate) mod setup;
+mod stats;
+mod tutorial;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -33,6 +36,7 @@ use twilight_model::http::interaction::{InteractionResponse, InteractionResponse
 
 use crate::ask::Ask;
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::reply::{Reply, deferred, flags};
 use bot_core::moment::hour_now;
 use options::Options;
@@ -84,6 +88,9 @@ async fn answer(
             command(&ask, interaction, data, started).await
         }
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
+            if let Some(press) = claim::pressed(&data.custom_id) {
+                return press_claim(&ask, interaction, press, started).await;
+            }
             match data.custom_id.strip_prefix(setup::GROUP) {
                 Some(action) => step(&ask, interaction.token, action, data.values, started).await,
                 None => component::respond(&ask, &interaction, &data),
@@ -158,6 +165,23 @@ async fn step(
     patiently(ask, task, late, Reply::into_update, wait).await
 }
 
+async fn press_claim(
+    ask: &Ask,
+    interaction: Interaction,
+    press: claim::Press,
+    started: Instant,
+) -> InteractionResponse {
+    let thread = interaction.message.map(|message| message.id.get());
+    let late = Late {
+        token: interaction.token,
+        private: true,
+        started,
+    };
+    let own = ask.clone();
+    let task = tokio::spawn(async move { claim::answer(&own, press, thread).await });
+    patiently(ask, task, late, Reply::into_response, deferred(true)).await
+}
+
 async fn patiently(
     ask: &Ask,
     mut task: JoinHandle<Reply>,
@@ -173,7 +197,7 @@ async fn patiently(
             wait
         }
         Ok(Err(error)) => {
-            tracing::error!(%error, "a command failed");
+            tracing::error!(error = cause(&error), "a command failed");
             shape(ask.refuse("failed"))
         }
         Err(_) => {
@@ -188,7 +212,7 @@ fn finish_later(ask: &Ask, task: JoinHandle<Reply>, late: Late) {
     ask.bot.work.start(async move {
         let (ask, bot) = (&own, &own.bot);
         let reply = task.await.unwrap_or_else(|error| {
-            tracing::error!(%error, "a command failed");
+            tracing::error!(error = cause(&error), "a command failed");
             ask.refuse("failed")
         });
         tokio::time::sleep(HEAD_START).await;
@@ -199,7 +223,7 @@ fn finish_later(ask: &Ask, task: JoinHandle<Reply>, late: Late) {
         };
         measure(bot, late.started);
         if let Err(error) = sent {
-            tracing::error!(%error, "a late answer is not sent");
+            tracing::error!(error = cause(&error), "a late answer is not sent");
         }
     });
 }
@@ -262,6 +286,8 @@ async fn dispatch(ask: &Ask, data: &CommandData) -> Reply {
         "diagnose" => diagnose::read(ask, data).await,
         "invite" => invite::invite(ask),
         "add" => invite::add(ask),
+        "tutorial" => tutorial::tutorial(ask, options.text("guide")),
+        "stats" => stats::stats(ask),
         "help" => help::help(ask),
         "setup" => setup::open(ask),
         "bonk" => bonk::bonk(ask, &options),

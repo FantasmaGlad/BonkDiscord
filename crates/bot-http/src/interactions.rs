@@ -9,7 +9,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use bot_chat::respond;
+use bot_chat::{cause, respond};
 use ed25519_dalek::{Signature, VerifyingKey};
 use twilight_model::application::interaction::Interaction;
 
@@ -83,7 +83,7 @@ pub(crate) async fn receive(State(service): Shared, headers: HeaderMap, body: By
     match serde_json::from_slice::<Interaction>(&body) {
         Ok(interaction) => Json(respond(&service.bot, interaction).await).into_response(),
         Err(error) => {
-            tracing::error!(%error, "an interaction is not readable");
+            tracing::error!(error = cause(&error), "an interaction is not readable");
             StatusCode::BAD_REQUEST.into_response()
         }
     }

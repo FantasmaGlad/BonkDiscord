@@ -1,0 +1,36 @@
+site = "https://bonk-os.app"
+
+[[guides]]
+id = "write-usb"
+title = "Make a bootable USB drive, one picture per step"
+summary = "A first installation drive, with a picture for each step: choose the drive, choose the system, read the summary, write, then start the PC on it. No command."
+
+[[guides]]
+id = "reuse-usb"
+title = "Use a bootable USB drive for files again"
+summary = "After a write, a USB drive looks empty, small or unreadable: why it is not broken, and the command that gives it back its full size for files."
+
+[[guides]]
+id = "windows-usb-linux-mac"
+title = "Make a Windows 11 USB installer on Linux or a Mac"
+summary = "Turn a Windows 11, LTSC or Server ISO into an installation drive from Linux or macOS: MBR or GPT, Secure Boot, install.wim over 4 GiB, and a script."
+
+[[guides]]
+id = "bootable-usb-android"
+title = "Make a bootable USB drive from an Android phone"
+summary = "Write a Linux or Windows installation drive from an Android phone or tablet, with a USB adapter and without root: the Bonk app, or Termux for scripts."
+
+[[guides]]
+id = "multiboot-usb"
+title = "Put several Linux ISOs on one USB drive"
+summary = "Keep several ISO images on one USB drive and choose one from a menu at startup: accepted systems, Secure Boot, BitLocker, window, command line, script."
+
+[[guides]]
+id = "verify-iso"
+title = "Verify an ISO with SHA-256 on Windows, macOS and Linux"
+summary = "Compute the SHA-256 of an ISO on Windows, macOS or Linux, compare it with the publisher's, check the signature, and have Bonk refuse a file that differs."
+
+[[guides]]
+id = "automate"
+title = "Write USB drives from a script, one or many"
+summary = "JSON results, exit codes, required hashes, dry runs, simulated disks, progress events, the bonk serve protocol, and a script that writes several USB drives."

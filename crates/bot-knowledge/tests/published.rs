@@ -4,7 +4,7 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use bot_knowledge::{Bonk, Codes, Edition, Reference, Report, Setup};
+use bot_knowledge::{Bonk, Codes, Edition, Reference, Report, Setup, Severity};
 
 type Checked = Result<(), Box<dyn Error>>;
 
@@ -74,4 +74,22 @@ fn a_download_without_its_usual_file_is_refused() {
     let wrong = DOWNLOADS.replacen("cpu = \"x86_64\"", "cpu = \"sparc\"", 1);
     assert!(Setup::parse(PACKAGES, &wrong).is_err());
     assert!(Setup::parse(PACKAGES, DOWNLOADS).is_ok());
+}
+
+#[tokio::test]
+async fn each_code_has_its_severity() -> Checked {
+    let list = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/severity.toml");
+    let codes = Codes::read(&bonk()?).await?;
+    let graded = codes.clone().graded(&std::fs::read_to_string(list)?)?;
+    let of = |wanted: Severity| {
+        let known = graded.all().iter();
+        let known = known.filter(|code| graded.severity(code) == wanted);
+        known.map(|code| code.code.as_str()).collect::<Vec<_>>()
+    };
+    let high = ["E4001", "E4002", "E4003", "E4005", "E7001"];
+    assert_eq!(of(Severity::High), high);
+    assert!(of(Severity::Low).contains(&"E0001"));
+    assert!(of(Severity::Medium).contains(&"E1003"));
+    assert!(codes.graded("high = [\"E9999\"]").is_err());
+    Ok(())
 }

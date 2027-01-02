@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use twilight_model::application::interaction::Interaction;
 use twilight_model::application::interaction::message_component::MessageComponentInteractionData;
-use twilight_model::guild::Permissions;
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
 use super::{explain, find, follow, image, recommend};
 use crate::ask::Ask;
+use crate::cause::cause;
 use crate::reply::Reply;
 
 pub(super) fn respond(
@@ -47,12 +47,7 @@ fn privately(mut reply: Reply) -> InteractionResponse {
 
 fn delete(ask: &Ask, interaction: &Interaction, owner: &str) -> InteractionResponse {
     let own = ask.member.to_string() == owner;
-    let moderates = interaction
-        .member
-        .as_ref()
-        .and_then(|member| member.permissions)
-        .is_some_and(|held| held.contains(Permissions::MANAGE_MESSAGES));
-    if !own && !moderates {
+    if !own && !ask.moderates {
         return ask.refuse("remove.other").into_response();
     }
     let own = Arc::clone(&ask.bot);
@@ -61,7 +56,7 @@ fn delete(ask: &Ask, interaction: &Interaction, owner: &str) -> InteractionRespo
         tokio::time::sleep(super::HEAD_START).await;
         let client = own.http.interaction(own.settings.application);
         if let Err(error) = client.delete_response(&token).await {
-            tracing::error!(%error, "an answer is not removed");
+            tracing::error!(error = cause(&error), "an answer is not removed");
         }
     });
     InteractionResponse {

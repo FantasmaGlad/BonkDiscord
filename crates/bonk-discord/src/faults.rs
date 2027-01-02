@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use bot_core::ended;
 use tokio::task::{JoinError, JoinHandle, JoinSet};
 
 use crate::Fault;
@@ -12,8 +13,12 @@ pub(crate) async fn first_fault<T>(
 ) -> Fault {
     tokio::select! {
         _ = server => "the web server stopped".into(),
-        error = failure(gateway) => format!("the gateway failed: {error}").into(),
-        name = loops.join_next() => format!("a loop stopped: {name:?}").into(),
+        error = failure(gateway) => format!("the gateway failed: {}", ended(&error)).into(),
+        end = loops.join_next() => match end {
+            Some(Ok(name)) => format!("a loop stopped: {name}").into(),
+            Some(Err(error)) => format!("a loop failed: {}", ended(&error)).into(),
+            None => "no loop runs".into(),
+        },
     }
 }
 

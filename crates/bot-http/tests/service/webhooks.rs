@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 FantasmaGlad
 
+use crate::journal::Journal;
 use crate::support::{Fault, SECRET, command, hex, service};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -23,6 +24,20 @@ async fn github_events_need_their_signature() -> Result<(), Fault> {
     let signature = format!("sha256={}", hex(&mac.finalize().into_bytes()));
     let (status, _) = service.send(post(signature)?).await?;
     assert_eq!(status, StatusCode::ACCEPTED);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_interaction_that_is_not_readable_leaves_no_text() -> Result<(), Fault> {
+    let (journal, _guard) = Journal::open();
+    let service = service("unread").await?;
+    let mut wrong = command(1, "run", &[("command", "KX-7781")]);
+    wrong["data"]["id"] = "KX-7781".into();
+    let (status, _) = service.signed(serde_json::to_vec(&wrong)?).await?;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let lines = journal.take("an interaction is not readable");
+    assert_eq!(lines.len(), 1);
+    assert!(!lines[0].contains("KX-7781"), "{lines:?}");
     Ok(())
 }
 

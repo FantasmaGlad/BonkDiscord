@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::{DefaultGuard, set_default};
-use tracing::{Event, Metadata, Subscriber};
+use tracing::{Event, Level, Metadata, Subscriber};
 
 #[derive(Clone, Default)]
 pub struct Journal(Arc<Mutex<Vec<String>>>);
@@ -22,7 +22,8 @@ impl Visit for Line {
 
 impl Subscriber for Journal {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.target().starts_with("bot_")
+        let served = || metadata.target().starts_with("twilight_");
+        metadata.target().starts_with("bot_") || (served() && *metadata.level() <= Level::INFO)
     }
 
     fn new_span(&self, _: &Attributes<'_>) -> Id {

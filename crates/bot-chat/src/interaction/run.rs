@@ -45,8 +45,8 @@ pub(crate) async fn run(ask: &Ask, machine: Option<&str>, source: &str) -> Reply
         Ok(outcome) => show(ask, title, &outcome),
         Err(SimulatorError::TimedOut(outcome)) => show(ask, title, &outcome),
         Err(SimulatorError::Busy) => return ask.refuse("run.busy"),
-        Err(error) => {
-            tracing::error!(%error, "a simulation failed");
+        Err(_) => {
+            tracing::error!("a simulation failed: the check of the simulation says why");
             return ask.refuse("run.failed");
         }
     };

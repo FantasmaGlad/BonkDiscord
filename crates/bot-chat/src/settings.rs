@@ -80,6 +80,25 @@ pub struct Channels {
     pub bot_log: Id<ChannelMarker>,
     #[serde(default)]
     pub catalog: Option<Id<ChannelMarker>>,
+    #[serde(default)]
+    pub tutorials: Option<Id<ChannelMarker>>,
+    #[serde(default)]
+    pub codes: Vec<Id<ChannelMarker>>,
+}
+
+impl Channels {
+    pub(crate) fn has_another_use(&self, channel: Id<ChannelMarker>) -> bool {
+        [
+            self.announcements,
+            self.github_feed,
+            self.contribute,
+            self.bot_log,
+        ]
+        .into_iter()
+        .chain(self.catalog)
+        .chain(self.codes.iter().copied())
+        .any(|known| known == channel)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -87,4 +106,6 @@ pub struct Roles {
     pub releases: Id<RoleMarker>,
     #[serde(default)]
     pub catalog: Option<Id<RoleMarker>>,
+    #[serde(default)]
+    pub claims: Option<Id<RoleMarker>>,
 }

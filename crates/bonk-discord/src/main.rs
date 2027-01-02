@@ -5,6 +5,7 @@ mod arguments;
 mod assembly;
 mod config;
 mod faults;
+mod panics;
 mod pulse;
 mod rehearsal;
 mod serve;
@@ -29,6 +30,7 @@ async fn main() -> ExitCode {
         .with_target(false)
         .with_writer(std::io::stderr)
         .init();
+    panics::keep_their_text_out();
     match start().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

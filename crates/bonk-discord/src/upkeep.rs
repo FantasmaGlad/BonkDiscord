@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bot_catalog::{SOURCE, published, read};
-use bot_chat::Bot;
+use bot_chat::{Bot, cause};
 use bot_core::{Component, moment};
 use bot_knowledge::{Bonk, ReadError};
 use tokio::sync::Notify;
@@ -17,6 +17,8 @@ use crate::pulse::Pulse;
 
 const GITHUB_PERIOD: Duration = Duration::from_secs(3600);
 const GITHUB_RETRY: Duration = Duration::from_secs(300);
+const TUTORIALS_PERIOD: Duration = Duration::from_secs(6 * 3600);
+const TUTORIALS_RETRY: Duration = Duration::from_secs(900);
 const CATALOG_PERIOD: Duration = Duration::from_secs(300);
 const MINUTE: Duration = Duration::from_secs(60);
 const SIMULATION_PERIOD: Duration = Duration::from_secs(300);
@@ -41,13 +43,14 @@ pub(crate) fn start(
     tasks.spawn(watch_simulation(bots(), pulses()));
     tasks.spawn(beat(bots(), pulses()));
     tasks.spawn(tidy(bots(), copies));
+    tasks.spawn(keep_tutorials(bots()));
     tasks.spawn(deliver(bots(), pulses()));
 }
 
 pub(crate) async fn register(bot: Arc<Bot>) {
     let mut wait = FIRST_WAIT;
     while let Err(error) = bot.register_commands().await {
-        tracing::warn!(%error, "the commands are not registered");
+        tracing::warn!(error = cause(&*error), "the commands are not registered");
         tokio::time::sleep(wait).await;
         wait = (wait * 2).min(LONGEST_WAIT);
     }
@@ -114,8 +117,21 @@ async fn follow_github(bot: Arc<Bot>, pulse: Arc<Pulse>) -> &'static str {
     loop {
         let reached = bot.refresh_release().await;
         bot.sync_forum().await;
+        bot.review_claims(moment::now()).await;
         pulse.beat("github");
         let wait = if reached { GITHUB_PERIOD } else { GITHUB_RETRY };
+        tokio::time::sleep(wait).await;
+    }
+}
+
+async fn keep_tutorials(bot: Arc<Bot>) -> &'static str {
+    loop {
+        let kept = bot.sync_tutorials().await;
+        let wait = if kept {
+            TUTORIALS_PERIOD
+        } else {
+            TUTORIALS_RETRY
+        };
         tokio::time::sleep(wait).await;
     }
 }

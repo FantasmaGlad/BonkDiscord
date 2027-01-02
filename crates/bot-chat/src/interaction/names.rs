@@ -26,7 +26,7 @@ const fn like(counted: &'static str, name: Name) -> Name {
     Name { counted, ..name }
 }
 
-const NAMES: [Name; 23] = [
+const NAMES: [Name; 25] = [
     public("run"),
     like("run", public("Run with Bonk")),
     public("machines"),
@@ -47,6 +47,8 @@ const NAMES: [Name; 23] = [
     private("diagnose"),
     public("invite"),
     public("add"),
+    public("tutorial"),
+    public("stats"),
     private("help"),
     private("setup"),
     public("bonk"),
@@ -60,7 +62,7 @@ pub(super) fn named(shown: &str) -> Option<&'static Name> {
 mod tests {
     use std::path::Path;
 
-    use bot_knowledge::Setup;
+    use bot_knowledge::{Guides, Setup};
     use bot_simulation::Machines;
     use bot_text::Language;
 
@@ -71,6 +73,7 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let read = |name: &str| std::fs::read_to_string(data.join(name));
         let setup = Setup::parse(&read("packages.toml")?, &read("downloads.toml")?)?;
+        let guides = Guides::parse(&read("guides.toml")?)?;
         let machines = Machines::load(&data.join("machines"))?;
         let settings = serde_json::from_value(serde_json::json!({
             "application": "1", "guild": "2", "site": "https://example.org", "owner": "nobody", "product": "Bonk",
@@ -102,6 +105,10 @@ mod tests {
             for machine in machines.all() {
                 has("machine", &machine.id);
                 has("disks", &machine.id);
+            }
+            for guide in guides.all() {
+                has("guide", &guide.id);
+                has("about", &guide.id);
             }
             setup.cpus.keys().for_each(|id| has("cpu", id));
             setup.downloads.iter().for_each(|d| has("platform", &d.id));

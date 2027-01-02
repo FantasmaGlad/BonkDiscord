@@ -10,6 +10,7 @@ use bot_store::Subscription;
 use super::draft::Draft;
 use super::{MAX_SUBSCRIPTIONS, language, rights, screens};
 use crate::ask::Ask;
+use crate::cause::cause;
 use crate::delivery::Topic;
 use crate::refused;
 use crate::reply::Reply;
@@ -139,7 +140,7 @@ async fn allowed(ask: &Ask, own: &Subscription) -> Result<bool, String> {
             ))
         }
         Err(error) => {
-            tracing::warn!(%error, "the rights are not read");
+            tracing::warn!(error = cause(&*error), "the rights are not read");
             Err(explain(ask, own.channel, error.as_ref()))
         }
     }
@@ -195,7 +196,11 @@ async fn try_out(ask: &Ask, draft: &Draft) -> Reply {
             ask.fill("draft.tried", &[("channel", &channel)])
         }
         Err(error) => {
-            tracing::warn!(%error, code = refused::code(&error), "a sample is not sent");
+            tracing::warn!(
+                error = cause(&error),
+                code = refused::code(&error),
+                "a sample is not sent"
+            );
             explain(ask, own.channel, &error)
         }
     };

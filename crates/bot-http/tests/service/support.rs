@@ -14,7 +14,7 @@ use bot_chat::{Bot, Parts, Settings};
 use bot_core::Knowledge;
 use bot_core::moment::{self, hour_now};
 use bot_http::{Hashes, PublicKey, router, visitors};
-use bot_knowledge::{Bonk, Codes, Examples, Reference, Setup};
+use bot_knowledge::{Bonk, Codes, Examples, Guides, Reference, Setup};
 use bot_simulation::{Capacity, Machines, Sandbox, Simulator};
 use bot_store::Store;
 use ed25519_dalek::{Signer, SigningKey};
@@ -47,13 +47,22 @@ fn program(variable: &str) -> Result<PathBuf, Fault> {
         .ok_or_else(|| format!("{variable} names no program: see .github/scripts/tools.sh").into())
 }
 
-fn settings(invite: Option<&str>) -> Result<Settings, Fault> {
+fn settings(name: &str) -> Result<Settings, Fault> {
+    let invite = name.contains("open").then_some(INVITE);
+    let claims = (name == "claim-role").then_some("10");
+    let shared = name == "tutorials-shared";
+    let tutorials = if shared { "8" } else { "45" };
+    let codes = if name == "no-codes" {
+        json!([])
+    } else {
+        json!(["40", "41"])
+    };
     Ok(serde_json::from_value(json!({
         "application": "100", "guild": GUILD, "site": "https://example.org",
         "address": "https://bot.example.org", "owner": "nobody",
         "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite, "installable": invite.is_some(), "blocked": ["666"],
-        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "bot_log": "5", "catalog": "8"},
-        "roles": {"releases": "7", "catalog": "9"}
+        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "bot_log": "5", "catalog": "8", "codes": codes, "tutorials": tutorials},
+        "roles": {"releases": "7", "catalog": "9", "claims": claims}
     }))?)
 }
 
@@ -99,13 +108,14 @@ pub async fn bot(name: &str, http: twilight_http::Client, github: &str) -> Resul
     let bonk = Bonk::new(&program("BONK")?, &folder);
     let read = |name: &str| std::fs::read_to_string(data(name));
     Ok(Bot::new(Parts {
-        settings: settings(name.contains("open").then_some(INVITE))?,
+        settings: settings(name)?,
         knowledge: Knowledge::new(
             bonk.version().await?,
-            Codes::read(&bonk).await?,
+            Codes::read(&bonk).await?.graded(&read("severity.toml")?)?,
             Reference::read(&bonk, &["list", "backup"]).await?,
             Setup::parse(&read("packages.toml")?, &read("downloads.toml")?)?,
             Examples::parse(&read("examples.toml")?)?,
+            Guides::parse(&read("guides.toml")?)?,
         ),
         simulator: simulator(&folder)?,
         store: Store::open(&folder.join("bot.sqlite"), hour_now())?,
@@ -122,6 +132,10 @@ pub async fn service_with(
     fresh(name)?;
     let bot = Arc::new(bot(name, http, github).await?);
     bot.settle_home();
+    serving(bot)
+}
+
+pub fn serving(bot: Arc<Bot>) -> Result<Service, Fault> {
     let key = SigningKey::from_bytes(&[7; 32]);
     let public = hex(key.verifying_key().as_bytes());
     let served = bot_http::Service {

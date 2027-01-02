@@ -14,10 +14,38 @@ pub struct ErrorCode {
     pub remedy: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    High,
+    Medium,
+    Low,
+}
+
+impl Severity {
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Codes {
     codes: Vec<ErrorCode>,
+    #[serde(skip)]
+    high: Vec<String>,
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Grades {
+    high: Vec<String>,
+}
+
+const WRONG_USE: u8 = 2;
 
 impl Codes {
     pub async fn read(bonk: &Bonk) -> Result<Self, ReadError> {
@@ -30,6 +58,26 @@ impl Codes {
             return Err(ReadError::new("no error code"));
         }
         Ok(codes)
+    }
+
+    pub fn graded(mut self, text: &str) -> Result<Self, ReadError> {
+        let grades: Grades = toml::from_str(text).map_err(ReadError::new)?;
+        if let Some(unknown) = grades.high.iter().find(|code| self.find(code).is_none()) {
+            return Err(ReadError::new(format!("bonk has no error code {unknown}")));
+        }
+        self.high = grades.high;
+        Ok(self)
+    }
+
+    #[must_use]
+    pub fn severity(&self, code: &ErrorCode) -> Severity {
+        if self.high.contains(&code.code) {
+            Severity::High
+        } else if code.exit_code == WRONG_USE {
+            Severity::Low
+        } else {
+            Severity::Medium
+        }
     }
 
     #[must_use]

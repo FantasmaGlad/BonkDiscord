@@ -6,6 +6,7 @@ use std::time::Duration;
 use twilight_model::application::interaction::application_command::CommandData;
 
 use crate::ask::Ask;
+use crate::cause::cause;
 use crate::reply::Reply;
 use crate::text;
 
@@ -42,11 +43,11 @@ pub(super) async fn read(
     match tokio::task::spawn_blocking(move || download(&url, limit)).await {
         Ok(Ok(content)) => Ok(Some(content)),
         Ok(Err(error)) => {
-            tracing::warn!(%error, "a file is not downloaded");
+            tracing::warn!(error = cause(&error), "a file is not downloaded");
             Err(refuse("file.lost"))
         }
         Err(error) => {
-            tracing::error!(%error, "a download failed");
+            tracing::error!(error = cause(&error), "a download failed");
             Err(refuse("file.unread"))
         }
     }
