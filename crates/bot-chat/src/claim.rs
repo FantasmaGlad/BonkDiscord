@@ -189,6 +189,11 @@ impl Bot {
         Ok(seat)
     }
 
+    pub(crate) async fn read_again(&self, board: &mut Board, thread: u64) -> Sent<Seat> {
+        board.remove(&thread);
+        self.seat_on(board, thread).await
+    }
+
     pub(crate) async fn load_claims(&self, board: &mut Board) {
         let posts = self.store.posts();
         let threads: HashSet<u64> = posts.iter().map(|(_, post)| post.thread).collect();
@@ -250,6 +255,7 @@ impl Bot {
 
     async fn recall(&self, board: &mut Board, thread: u64) -> Sent<()> {
         let Some(mut card) = self.card(thread).await? else {
+            board.insert(thread, Seat::Absent);
             return Ok(());
         };
         let Some(claim) = card.claim else {
@@ -278,6 +284,7 @@ impl Bot {
 
     async fn end_claim(&self, board: &mut Board, thread: u64) -> Sent<()> {
         let Some(mut card) = self.card(thread).await? else {
+            board.insert(thread, Seat::Absent);
             return Ok(());
         };
         let Some(claim) = card.claim.take() else {

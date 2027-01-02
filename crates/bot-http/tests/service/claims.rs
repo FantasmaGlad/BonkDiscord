@@ -392,3 +392,21 @@ async fn a_button_of_a_silent_discord_or_a_closed_issue_says_so() -> Result<(), 
     assert!(text(&answer).contains("no longer open"), "{answer}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_claim_goes_with_its_removed_thread() -> Result<(), Fault> {
+    let issues = [issue(7, &["important"]), issue(8, &["important"])];
+    let (world, service) = forum("claim-removed", &issues).await?;
+    press(&world, &service, 11, "0", (77, "Claim")).await?;
+    world.fail("GET /channels/77/messages/77", 404, 10003);
+    let second = press(&world, &service, 11, "0", (78, "Claim")).await?;
+    assert!(text(&second).contains("is yours until"), "{second}");
+
+    world.fail("GET /channels/78/messages/78", 404, 10003);
+    let late = moment::now() + 14 * DAY + 60;
+    service.bot.review_claims(late).await;
+    world.take();
+    service.bot.review_claims(late).await;
+    assert!(world.names().is_empty(), "{:?}", world.names());
+    Ok(())
+}
