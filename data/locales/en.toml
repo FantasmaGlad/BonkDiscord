@@ -81,6 +81,11 @@ exit = "Exit code {code}."
 none = "No Bonk error code matches. `/explain` completes as you type."
 message = "This message contains no Bonk error code."
 
+[severity]
+high = "Severity: high. The drive may hold incomplete data: do not use it as it is."
+medium = "Severity: medium. The operation was refused or failed."
+low = "Severity: low. The command or a setting is to correct."
+
 [release]
 missing = "The latest release is not loaded. Try again in a minute."
 link = "Release"
@@ -98,11 +103,37 @@ open = "open"
 closed = "closed"
 by = "by {author}"
 
+[claim]
+done = "This issue is yours until <t:{end}:D>. The thread recalls it two days before, then the claim ends. Press Release if you stop."
+yours = "This issue is already yours, until <t:{end}:D>."
+taken = "This issue is already claimed by <@{member}>, until <t:{end}:D>."
+another = "A member claims one issue at a time. Release <#{thread}> first."
+free = "Nobody has claimed this issue."
+other = "Only the member who claimed this issue or a moderator releases it."
+released = "The issue is released. Anyone can claim it."
+closed = "This issue is no longer open to claims."
+silent = "Discord did not answer. Try again in a minute."
+
 [help]
 title = "Bonk on Discord"
 mention = "A mention also runs a command; the machine is optional:"
 menu = "On a message, the menu Apps runs its commands, explains its error codes or checks its hashes."
 link = "Reference"
+
+[tutorial]
+title = "Guides of Bonk"
+none = "No guide matches. `/tutorial` completes as you type, and lists them all without a name."
+all = "All guides"
+open = "Read the guide"
+
+[stats]
+title = "The bot, in numbers"
+servers = "Servers: {n}"
+commands = "Commands: {n}, since {since}"
+availability = "Availability over 30 days: {share} %"
+images = "Images in the catalog: {n}"
+unknown = "no data"
+link = "State and usage"
 
 [invite]
 none = "No invitation is configured."
@@ -271,6 +302,8 @@ download = "Get a file of the latest Bonk release"
 packages = "Get the commands that add the repository and install Bonk"
 issue = "Show an issue or a pull request of Bonk"
 diagnose = "Read the file bonk diagnose writes, shown to you alone"
+tutorial = "Get a guide of Bonk, step by step"
+stats = "Show the servers, commands and availability of the bot"
 help = "List the commands of this bot"
 bonk = "Bonk a member"
 invite = "Get the invitation to the Bonk server"
@@ -302,6 +335,7 @@ manager = "The package manager"
 number = "Its number"
 repository = "Its repository"
 report = "The JSON file that bonk diagnose writes"
+guide = "The guide, or words of its title; without it, all of them"
 member = "The member to bonk"
 
 [topic]

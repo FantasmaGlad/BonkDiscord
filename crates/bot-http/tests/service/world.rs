@@ -13,6 +13,7 @@ use bot_chat::Bot;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+use crate::rooms::Rooms;
 use crate::support::{Fault, Service, bot, service_with};
 
 #[derive(Clone, Default)]
@@ -28,6 +29,8 @@ struct Inner {
     answering: usize,
     busiest: usize,
     address: String,
+    rooms: Rooms,
+    flags: u64,
 }
 
 fn collect_ids<'a>(part: &'a Value, found: &mut Vec<&'a str>) {
@@ -107,6 +110,14 @@ impl World {
         self.with(|inner| inner.busiest)
     }
 
+    pub fn rooms<T>(&self, act: impl FnOnce(&mut Rooms) -> T) -> T {
+        self.with(|inner| act(&mut inner.rooms))
+    }
+
+    pub fn application_flags(&self, flags: u64) {
+        self.with(|inner| inner.flags = flags);
+    }
+
     pub fn take(&self) -> Vec<(String, Value)> {
         self.with(|inner| std::mem::take(&mut inner.calls))
     }
@@ -142,7 +153,7 @@ async fn answer(State(world): State<World>, method: Method, uri: Uri, body: Byte
         .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
     let repeats = repeats_an_id(&sent);
     let failure = world.with(|inner| {
-        inner.calls.push((call.clone(), sent));
+        inner.calls.push((call.clone(), sent.clone()));
         let mut failing = inner.failing.iter();
         let failure = failing.find(|(known, _, _)| *known == call).cloned();
         failure.or_else(|| repeats.then(|| (call.clone(), 400, 50_035)))
@@ -151,11 +162,26 @@ async fn answer(State(world): State<World>, method: Method, uri: Uri, body: Byte
         linger(&world).await;
     }
     if let Some((_, status, code)) = failure {
-        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        let error = json!({"code": code, "message": "refused"});
-        return (status, axum::Json(error)).into_response();
+        return refused(status, code);
     }
-    discord(&method, path)
+    if path == "/applications/@me" {
+        return application(world.with(|inner| inner.flags));
+    }
+    let query = uri.query().unwrap_or_default();
+    let kept = world.rooms(|rooms| rooms.answer(method.as_str(), path, query, &sent));
+    kept.unwrap_or_else(|| discord(&method, path))
+}
+
+fn application(flags: u64) -> Response {
+    let body = json!({"id": "100", "name": "Bonk", "description": "", "icon": null, "bot_public": true,
+        "bot_require_code_grant": false, "flags": flags, "team": null, "verify_key": ""});
+    axum::Json(body).into_response()
+}
+
+pub fn refused(status: u16, code: u64) -> Response {
+    let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let error = json!({"code": code, "message": "refused"});
+    (status, axum::Json(error)).into_response()
 }
 
 async fn linger(world: &World) {
@@ -177,9 +203,6 @@ fn discord(method: &Method, path: &str) -> Response {
             {"id": "32", "name": "pull request", "moderated": false, "emoji_id": null, "emoji_name": null},
             {"id": "33", "name": "Bonk", "moderated": false, "emoji_id": null, "emoji_name": null},
             {"id": "34", "name": "help wanted", "moderated": false, "emoji_id": null, "emoji_name": null}]}),
-        ("POST", "/channels/3/threads") => {
-            json!({"id": "77", "type": 11, "message": message("77", "77")})
-        }
         ("POST", "/users/@me/channels") => json!({"id": "88", "type": 1}),
         ("GET", path) if path.contains("/members/") => member(),
         ("GET", "/guilds/300/roles") => json!([
@@ -187,6 +210,8 @@ fn discord(method: &Method, path: &str) -> Response {
             role("301", "0", false),
             role("302", "0", true)
         ]),
+        ("GET", "/channels/70") => json!({"id": "70", "type": 11, "parent_id": "40"}),
+        ("GET", "/channels/71") => json!({"id": "71", "type": 11, "parent_id": "42"}),
         ("GET", "/channels/60") => {
             json!({"id": "60", "type": 0, "guild_id": "300", "permission_overwrites": []})
         }
@@ -197,7 +222,6 @@ fn discord(method: &Method, path: &str) -> Response {
         ("GET", "/channels/62") => {
             json!({"id": "62", "type": 0, "guild_id": "999", "permission_overwrites": []})
         }
-        ("PATCH", "/channels/77") => json!({"id": "77", "type": 11}),
         ("DELETE", _) => return StatusCode::NO_CONTENT.into_response(),
         _ => message("99", "1"),
     };

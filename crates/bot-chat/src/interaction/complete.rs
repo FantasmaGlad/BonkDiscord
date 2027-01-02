@@ -13,6 +13,7 @@ use twilight_model::http::interaction::{
 
 use crate::ask::Ask;
 use crate::text;
+use crate::tutorials::title;
 
 const MAX_CHOICES: usize = 25;
 const MAX_LABEL: usize = 100;
@@ -26,6 +27,7 @@ pub(super) fn respond(ask: &Ask, data: &CommandData) -> InteractionResponse {
     let catalog = ask.bot.knowledge.catalog();
     let choices = match (data.name.as_str(), Field::named(name)) {
         ("explain", _) => codes(ask.bot.knowledge.codes.search(typed)),
+        ("tutorial", _) => guides(ask, typed),
         ("image" | "compare", _) => images(&catalog.search(typed, MAX_CHOICES)),
         ("unfollow", _) => {
             let own = ask.bot.store.followed_by(ask.member);
@@ -57,6 +59,13 @@ fn codes<'a>(found: impl Iterator<Item = &'a ErrorCode>) -> Vec<CommandOptionCho
     found
         .take(MAX_CHOICES)
         .map(|code| choice(&format!("{} {}", code.code, code.title), &code.code))
+        .collect()
+}
+
+fn guides(ask: &Ask, typed: &str) -> Vec<CommandOptionChoice> {
+    super::tutorial::search(ask, typed)
+        .take(MAX_CHOICES)
+        .map(|guide| choice(title(guide, ask.language), &guide.id))
         .collect()
 }
 

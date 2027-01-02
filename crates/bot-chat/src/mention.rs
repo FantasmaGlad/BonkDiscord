@@ -17,13 +17,15 @@ use twilight_model::id::Id;
 
 use crate::ask::Ask;
 use crate::bot::Bot;
+use crate::codes::answer_codes;
 use crate::interaction::run::run;
 use crate::refused::{Failure, failure};
 use crate::reply::{Reply, flags};
 use bot_core::moment::hour_now;
 
 pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool>) {
-    let mut shard = Shard::with_config(ShardId::ONE, configure(token));
+    let heard = intents(bot.reads_messages().await);
+    let mut shard = Shard::with_config(ShardId::ONE, configure(token, heard));
     let wanted = EventTypeFlags::MESSAGE_CREATE
         | EventTypeFlags::READY
         | EventTypeFlags::RESUMED
@@ -37,8 +39,10 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
         match event {
             Some(Ok(Event::MessageCreate(message))) => {
                 let own = Arc::clone(&bot);
-                bot.work
-                    .start(async move { answer_mention(&own, &message).await });
+                bot.work.start(async move {
+                    answer_mention(&own, &message).await;
+                    answer_codes(&own, &message).await;
+                });
             }
             Some(Ok(Event::Ready(ready))) => {
                 let servers: Vec<_> = ready.guilds.iter().map(|known| known.id).collect();
@@ -70,6 +74,28 @@ pub async fn listen(bot: Arc<Bot>, token: String, mut stop: watch::Receiver<bool
 }
 
 impl Bot {
+    pub(crate) async fn reply_to(&self, message: &Message, reply: &Reply) {
+        let files: Vec<_> = reply.file.iter().cloned().collect();
+        let sent = self
+            .http
+            .create_message(message.channel_id)
+            .reply(message.id)
+            .fail_if_not_exists(false)
+            .content(&reply.content())
+            .components(&reply.components())
+            .attachments(&files)
+            .flags(flags(false))
+            .allowed_mentions(Some(&AllowedMentions::default()))
+            .await;
+        if let Err(error) = sent {
+            tracing::warn!(%error, "a message is not answered");
+            if failure(&error) == Failure::Refused {
+                let channel = message.channel_id.get();
+                self.closed_channels.put(channel, Instant::now());
+            }
+        }
+    }
+
     pub async fn lose_gateway(&self) {
         self.set_connected(false);
         tracing::error!("the gateway is closed for good");
@@ -78,13 +104,22 @@ impl Bot {
     }
 }
 
-fn configure(token: String) -> Config {
+fn intents(reads_messages: bool) -> Intents {
+    let base = Intents::GUILD_MESSAGES | Intents::GUILDS;
+    if reads_messages {
+        base | Intents::MESSAGE_CONTENT
+    } else {
+        base
+    }
+}
+
+fn configure(token: String, intents: Intents) -> Config {
     let activity = MinimalActivity {
         kind: ActivityType::Listening,
         name: "/help".to_owned(),
         url: None,
     };
-    let builder = ConfigBuilder::new(token, Intents::GUILD_MESSAGES | Intents::GUILDS);
+    let builder = ConfigBuilder::new(token, intents);
     match UpdatePresencePayload::new([Activity::from(activity)], false, None, Status::Online) {
         Ok(presence) => builder.presence(presence).build(),
         Err(error) => {
@@ -111,6 +146,7 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
         member: author,
         server: message.guild_id.map(Id::get),
         manages: false,
+        moderates: false,
     };
     let reply = if request.is_empty() {
         Reply::public(ask.text("mention.empty"))
@@ -119,28 +155,10 @@ pub async fn answer_mention(bot: &Arc<Bot>, message: &Message) {
         run(&ask, machine, script).await
     };
     bot.store.count("run", hour_now());
-    let files: Vec<_> = reply.file.iter().cloned().collect();
-    let sent = bot
-        .http
-        .create_message(message.channel_id)
-        .reply(message.id)
-        .fail_if_not_exists(false)
-        .content(&reply.content())
-        .components(&reply.components())
-        .attachments(&files)
-        .flags(flags(false))
-        .allowed_mentions(Some(&AllowedMentions::default()))
-        .await;
-    if let Err(error) = sent {
-        tracing::warn!(%error, "a mention is not answered");
-        if failure(&error) == Failure::Refused {
-            let channel = message.channel_id.get();
-            bot.closed_channels.put(channel, Instant::now());
-        }
-    }
+    bot.reply_to(message, &reply).await;
 }
 
-fn is_admitted(bot: &Bot, message: &Message) -> bool {
+pub(crate) fn is_admitted(bot: &Bot, message: &Message) -> bool {
     let now = Instant::now();
     let crowd = message.guild_id.map(Id::get);
     !bot.closed_channels.holds(message.channel_id.get(), now)
@@ -148,7 +166,7 @@ fn is_admitted(bot: &Bot, message: &Message) -> bool {
         && crowd.is_none_or(|server| bot.mention_crowds.admit(server, now).is_ok())
 }
 
-fn request<'a>(bot: &Bot, message: &'a Message) -> Option<&'a str> {
+pub(crate) fn request<'a>(bot: &Bot, message: &'a Message) -> Option<&'a str> {
     if message.author.bot || message.guild_id.is_none() || bot.is_blocked(message.guild_id) {
         return None;
     }
@@ -168,5 +186,16 @@ fn split_machine<'a>(bot: &Bot, request: &'a str) -> (Option<&'a str>, &'a str) 
         (Some(first), rest)
     } else {
         (None, request)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_privileged_intent_is_asked_only_when_it_is_given() {
+        assert!(!intents(false).contains(Intents::MESSAGE_CONTENT));
+        assert_eq!(intents(true), intents(false) | Intents::MESSAGE_CONTENT);
     }
 }

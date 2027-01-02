@@ -15,6 +15,7 @@ use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
+use crate::claim::Board;
 use crate::interaction::setup::Drafts;
 use crate::reply::LIMIT;
 use crate::settings::Settings;
@@ -48,7 +49,9 @@ pub struct Bot {
     pub(crate) mentions: Limiter,
     pub(crate) mention_crowds: Limiter,
     pub(crate) closed_channels: Aside,
-    pub(crate) forum: tokio::sync::Mutex<()>,
+    pub(crate) unheard_channels: Aside,
+    pub(crate) explaining: tokio::sync::Mutex<()>,
+    pub(crate) forum: tokio::sync::Mutex<Board>,
     pub(crate) announcing: tokio::sync::Mutex<()>,
     connected: AtomicBool,
     greeted: Notify,
@@ -76,7 +79,9 @@ impl Bot {
             mentions: Limiter::new(5, Duration::from_secs(6)),
             mention_crowds: Limiter::new(20, Duration::from_secs(3)),
             closed_channels: Aside::new(Duration::from_secs(600)),
-            forum: tokio::sync::Mutex::new(()),
+            unheard_channels: Aside::new(Duration::from_secs(3600)),
+            explaining: tokio::sync::Mutex::new(()),
+            forum: tokio::sync::Mutex::default(),
             announcing: tokio::sync::Mutex::new(()),
             connected: AtomicBool::new(false),
             greeted: Notify::new(),
@@ -122,12 +127,21 @@ impl Bot {
     }
 
     pub(crate) async fn post(&self, channel: Id<ChannelMarker>, line: &str) -> bool {
+        self.call(channel, line, &AllowedMentions::default()).await
+    }
+
+    pub(crate) async fn call(
+        &self,
+        channel: Id<ChannelMarker>,
+        line: &str,
+        mentions: &AllowedMentions,
+    ) -> bool {
         let sent = self
             .http
             .create_message(channel)
             .content(&text::cut(line, LIMIT))
             .flags(MessageFlags::SUPPRESS_EMBEDS)
-            .allowed_mentions(Some(&AllowedMentions::default()))
+            .allowed_mentions(Some(mentions))
             .await;
         if let Err(error) = &sent {
             tracing::error!(%channel, %error, "a message is not sent");

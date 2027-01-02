@@ -80,6 +80,10 @@ pub struct Channels {
     pub bot_log: Id<ChannelMarker>,
     #[serde(default)]
     pub catalog: Option<Id<ChannelMarker>>,
+    #[serde(default)]
+    pub tutorials: Option<Id<ChannelMarker>>,
+    #[serde(default)]
+    pub codes: Vec<Id<ChannelMarker>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -87,4 +91,6 @@ pub struct Roles {
     pub releases: Id<RoleMarker>,
     #[serde(default)]
     pub catalog: Option<Id<RoleMarker>>,
+    #[serde(default)]
+    pub claims: Option<Id<RoleMarker>>,
 }

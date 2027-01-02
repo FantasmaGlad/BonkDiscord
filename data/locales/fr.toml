@@ -81,6 +81,11 @@ exit = "Code de sortie {code}."
 none = "Aucun code d'erreur de Bonk ne correspond. `/explain` complète pendant la saisie."
 message = "Ce message ne contient aucun code d'erreur de Bonk."
 
+[severity]
+high = "Gravité : haute. Le support peut contenir des données incomplètes : ne l'utilisez pas tel quel."
+medium = "Gravité : moyenne. L'opération a été refusée ou a échoué."
+low = "Gravité : faible. La commande ou un réglage est à corriger."
+
 [release]
 missing = "La dernière version n'est pas chargée. Réessayez dans une minute."
 link = "Version"
@@ -98,11 +103,37 @@ open = "ouvert"
 closed = "fermé"
 by = "par {author}"
 
+[claim]
+done = "Ce ticket est à vous jusqu'au <t:{end}:D>. Le fil le rappelle deux jours avant, puis la prise se termine. Appuyez sur Release si vous arrêtez."
+yours = "Ce ticket est déjà à vous, jusqu'au <t:{end}:D>."
+taken = "Ce ticket est déjà pris par <@{member}>, jusqu'au <t:{end}:D>."
+another = "Un membre prend un ticket à la fois. Libérez d'abord <#{thread}>."
+free = "Personne n'a pris ce ticket."
+other = "Seul le membre qui a pris ce ticket ou un modérateur le libère."
+released = "Le ticket est libéré. Tout le monde peut le prendre."
+closed = "Ce ticket ne se prend plus."
+silent = "Discord n'a pas répondu. Réessayez dans une minute."
+
 [help]
 title = "Bonk sur Discord"
 mention = "Une mention lance aussi une commande ; la machine est facultative :"
 menu = "Sur un message, le menu Applications lance ses commandes, explique ses codes d'erreur ou vérifie ses empreintes."
 link = "Référence"
+
+[tutorial]
+title = "Guides de Bonk"
+none = "Aucun guide ne correspond. `/tutorial` complète pendant la saisie, et les liste tous sans nom."
+all = "Tous les guides"
+open = "Lire le guide"
+
+[stats]
+title = "Le robot en chiffres"
+servers = "Serveurs : {n}"
+commands = "Commandes : {n}, depuis le {since}"
+availability = "Disponibilité sur 30 jours : {share} %"
+images = "Images du catalogue : {n}"
+unknown = "pas de donnée"
+link = "État et usage"
 
 [invite]
 none = "Aucune invitation n'est réglée."
@@ -271,6 +302,8 @@ download = "Obtenir un fichier de la dernière version de Bonk"
 packages = "Obtenir les commandes qui ajoutent le dépôt et installent Bonk"
 issue = "Afficher un ticket ou une demande de fusion de Bonk"
 diagnose = "Lire le fichier de bonk diagnose, réponse visible de vous seul"
+tutorial = "Obtenir un guide de Bonk, étape par étape"
+stats = "Afficher les serveurs, les commandes et la disponibilité du robot"
 help = "Lister les commandes de ce robot"
 bonk = "Bonker un membre"
 invite = "Obtenir l'invitation du serveur de Bonk"
@@ -302,6 +335,7 @@ manager = "Le gestionnaire de paquets"
 number = "Son numéro"
 repository = "Son dépôt"
 report = "Le fichier JSON qu'écrit bonk diagnose"
+guide = "Le guide, ou des mots de son titre ; sans lui, tous"
 member = "Le membre à bonker"
 
 [topic]
@@ -428,3 +462,21 @@ windows-laptop = "disque système NVMe et clé USB"
 linux-faulty = "clé trop petite, lecteur sans carte, disque utilisé par le système"
 linux-server = "disque système SATA, disque de données interne, volumes LVM et clé USB"
 linux-laptop = "disque système NVMe, clé USB et carte SD"
+
+[data.guide]
+write-usb = "Créer une clé USB amorçable, une image par étape"
+reuse-usb = "Rendre une clé USB amorçable aux fichiers"
+windows-usb-linux-mac = "Créer une clé USB Windows 11 sous Linux ou sur Mac"
+bootable-usb-android = "Créer une clé USB bootable depuis un téléphone Android"
+multiboot-usb = "Mettre plusieurs ISO Linux sur une seule clé USB"
+verify-iso = "Vérifier une ISO : SHA-256 sous Windows, macOS et Linux"
+automate = "Écrire des clés USB par script, une ou plusieurs"
+
+[data.about]
+write-usb = "Une première clé d'installation, avec une image par étape : choisir la clé, le système, lire le récapitulatif, écrire, puis démarrer le PC. Sans commande."
+reuse-usb = "Après une écriture, une clé USB paraît vide, petite ou illisible : pourquoi elle n'est pas abîmée, et la commande qui lui rend toute sa taille pour des fichiers."
+windows-usb-linux-mac = "Faire d'une ISO de Windows 11, LTSC ou Server une clé d'installation depuis Linux ou macOS : MBR ou GPT, Secure Boot, install.wim de plus de 4 Gio, script."
+bootable-usb-android = "Écrire une clé d'installation Linux ou Windows depuis un téléphone ou une tablette Android, avec un adaptateur USB et sans root : application ou Termux."
+multiboot-usb = "Garder plusieurs images ISO sur une clé USB et en choisir une au démarrage : systèmes acceptés, Secure Boot, BitLocker, fenêtre, commandes, script."
+verify-iso = "Calculer le SHA-256 d'une ISO sous Windows, macOS ou Linux, le comparer à celui de l'éditeur, contrôler la signature, et laisser Bonk refuser un écart."
+automate = "Résultats JSON, codes de sortie, empreintes imposées, essais à blanc, disques simulés, progression, protocole de bonk serve, et un script pour plusieurs clés USB."

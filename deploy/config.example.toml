@@ -19,7 +19,10 @@ github_feed = "0"
 contribute = "0"
 bot_log = "0"
 catalog = "0"
+tutorials = "0"
+codes = ["0"]
 
 [discord.roles]
 releases = "0"
 catalog = "0"
+claims = "0"

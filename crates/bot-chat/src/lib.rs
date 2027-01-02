@@ -4,6 +4,8 @@
 mod announce;
 mod ask;
 mod bot;
+mod claim;
+mod codes;
 mod contribute;
 mod definitions;
 mod delivery;
@@ -19,8 +21,10 @@ mod refused;
 mod reply;
 mod settings;
 mod text;
+mod tutorials;
 
 pub use bot::{Bot, Parts};
+pub use codes::answer_codes;
 pub use definitions::{ChatCommand, Commands, commands, listing};
 pub use interaction::respond;
 pub use mention::{answer_mention, listen};

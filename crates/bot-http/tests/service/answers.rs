@@ -132,6 +132,20 @@ async fn many_members_leave_github_to_the_hourly_pass() -> Result<(), Fault> {
     Ok(())
 }
 
+#[tokio::test]
+async fn the_help_holds_every_command_in_every_language() -> Result<(), Fault> {
+    let service = service("open-help").await?;
+    for (locale, last) in [("en-US", "checks its hashes."), ("fr", "ses empreintes.")] {
+        let mut asked = command(1, "help", &[]);
+        asked["locale"] = json!(locale);
+        let answer = service.interact(&asked).await?;
+        let shown = text(&answer);
+        assert!(shown.ends_with(last), "cut: {shown}");
+        assert!(shown.contains("`/tutorial`") && shown.contains("`/stats`"));
+    }
+    Ok(())
+}
+
 fn on_message(name: &str, content: &str) -> Value {
     let message = json!({"id": "5", "channel_id": "50", "type": 0, "content": content,
         "timestamp": "2026-01-01T00:00:00.000000+00:00", "edited_timestamp": null, "tts": false,

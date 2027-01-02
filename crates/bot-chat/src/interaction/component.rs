@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use twilight_model::application::interaction::Interaction;
 use twilight_model::application::interaction::message_component::MessageComponentInteractionData;
-use twilight_model::guild::Permissions;
 use twilight_model::http::interaction::{InteractionResponse, InteractionResponseType};
 
 use super::{explain, find, follow, image, recommend};
@@ -47,12 +46,7 @@ fn privately(mut reply: Reply) -> InteractionResponse {
 
 fn delete(ask: &Ask, interaction: &Interaction, owner: &str) -> InteractionResponse {
     let own = ask.member.to_string() == owner;
-    let moderates = interaction
-        .member
-        .as_ref()
-        .and_then(|member| member.permissions)
-        .is_some_and(|held| held.contains(Permissions::MANAGE_MESSAGES));
-    if !own && !moderates {
+    if !own && !ask.moderates {
         return ask.refuse("remove.other").into_response();
     }
     let own = Arc::clone(&ask.bot);

@@ -51,6 +51,8 @@ assets = [
     ["../../data/downloads.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/packages.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/examples.toml", "usr/share/bonk-discord/", "644"],
+    ["../../data/guides.toml", "usr/share/bonk-discord/", "644"],
+    ["../../data/severity.toml", "usr/share/bonk-discord/", "644"],
     ["../../data/machines/linux/*", "usr/share/bonk-discord/machines/linux/", "644"],
     ["../../data/machines/windows/*", "usr/share/bonk-discord/machines/windows/", "644"],
     ["../../data/machines/macos/*", "usr/share/bonk-discord/machines/macos/", "644"],

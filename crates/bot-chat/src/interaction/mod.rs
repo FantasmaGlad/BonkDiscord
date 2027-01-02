@@ -3,6 +3,7 @@
 
 mod attachment;
 mod bonk;
+mod claim;
 mod complete;
 mod component;
 mod diagnose;
@@ -21,6 +22,8 @@ mod options;
 mod recommend;
 pub(crate) mod run;
 pub(crate) mod setup;
+mod stats;
+mod tutorial;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -84,6 +87,9 @@ async fn answer(
             command(&ask, interaction, data, started).await
         }
         (InteractionType::MessageComponent, Some(InteractionData::MessageComponent(data))) => {
+            if let Some(press) = claim::pressed(&data.custom_id) {
+                return press_claim(&ask, interaction, press, started).await;
+            }
             match data.custom_id.strip_prefix(setup::GROUP) {
                 Some(action) => step(&ask, interaction.token, action, data.values, started).await,
                 None => component::respond(&ask, &interaction, &data),
@@ -156,6 +162,23 @@ async fn step(
         data: None,
     };
     patiently(ask, task, late, Reply::into_update, wait).await
+}
+
+async fn press_claim(
+    ask: &Ask,
+    interaction: Interaction,
+    press: claim::Press,
+    started: Instant,
+) -> InteractionResponse {
+    let thread = interaction.message.map(|message| message.id.get());
+    let late = Late {
+        token: interaction.token,
+        private: true,
+        started,
+    };
+    let own = ask.clone();
+    let task = tokio::spawn(async move { claim::answer(&own, press, thread).await });
+    patiently(ask, task, late, Reply::into_response, deferred(true)).await
 }
 
 async fn patiently(
@@ -262,6 +285,8 @@ async fn dispatch(ask: &Ask, data: &CommandData) -> Reply {
         "diagnose" => diagnose::read(ask, data).await,
         "invite" => invite::invite(ask),
         "add" => invite::add(ask),
+        "tutorial" => tutorial::tutorial(ask, options.text("guide")),
+        "stats" => stats::stats(ask),
         "help" => help::help(ask),
         "setup" => setup::open(ask),
         "bonk" => bonk::bonk(ask, &options),

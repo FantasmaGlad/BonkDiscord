@@ -12,7 +12,7 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 const SPOKEN: &str = "bot-text/src/lib.rs";
 const DELIVERY: &str = "bot-chat/src/delivery.rs";
-const BUILT: [(&str, &[&str]); 7] = [
+const BUILT: [(&str, &[&str]); 8] = [
     ("change", &["bot-catalog/src/change.rs"]),
     ("edition", &["bot-knowledge/src/setup.rs"]),
     ("ending", &["bot-simulation/src/simulator.rs"]),
@@ -22,6 +22,7 @@ const BUILT: [(&str, &[&str]); 7] = [
     ),
     ("pause", &[DELIVERY]),
     ("reason", &["bot-simulation/src/policy.rs"]),
+    ("severity", &["bot-knowledge/src/codes.rs"]),
     ("topic", &[DELIVERY]),
 ];
 const CATALOG_CHANNELS: [&str; 4] = ["stable", "lts", "end_of_life", "archive"];

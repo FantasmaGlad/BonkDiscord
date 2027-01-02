@@ -90,6 +90,8 @@ pub(super) fn commands(machines: &Machines, setup: &Setup, settings: &Settings) 
         download(setup),
         packages(setup),
         slash("diagnose", vec![option(FILE, "file", "report", true)]),
+        slash("tutorial", vec![searched("guide", "guide", false)]),
+        simple("stats"),
         for_managers(simple("setup")),
         simple("help"),
         slash("bonk", vec![option(MEMBER, "member", "member", true)]),
