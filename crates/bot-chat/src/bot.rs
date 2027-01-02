@@ -15,6 +15,7 @@ use twilight_model::channel::message::{AllowedMentions, MessageFlags};
 use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
+use crate::cause::cause;
 use crate::claim::Board;
 use crate::interaction::setup::Drafts;
 use crate::reply::LIMIT;
@@ -144,7 +145,7 @@ impl Bot {
             .allowed_mentions(Some(mentions))
             .await;
         if let Err(error) = &sent {
-            tracing::error!(%channel, %error, "a message is not sent");
+            tracing::error!(%channel, error = cause(error), "a message is not sent");
         }
         sent.is_ok()
     }

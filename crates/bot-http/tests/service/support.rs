@@ -50,6 +50,8 @@ fn program(variable: &str) -> Result<PathBuf, Fault> {
 fn settings(name: &str) -> Result<Settings, Fault> {
     let invite = name.contains("open").then_some(INVITE);
     let claims = (name == "claim-role").then_some("10");
+    let shared = name == "tutorials-shared";
+    let tutorials = if shared { "8" } else { "45" };
     let codes = if name == "no-codes" {
         json!([])
     } else {
@@ -59,7 +61,7 @@ fn settings(name: &str) -> Result<Settings, Fault> {
         "application": "100", "guild": GUILD, "site": "https://example.org",
         "address": "https://bot.example.org", "owner": "nobody",
         "product": "Bonk", "repositories": ["Bonk"], "default_machine": "linux-laptop", "invite": invite, "installable": invite.is_some(), "blocked": ["666"],
-        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "bot_log": "5", "catalog": "8", "codes": codes, "tutorials": "45"},
+        "channels": {"announcements": "1", "github_feed": "2", "contribute": "3", "bot_log": "5", "catalog": "8", "codes": codes, "tutorials": tutorials},
         "roles": {"releases": "7", "catalog": "9", "claims": claims}
     }))?)
 }

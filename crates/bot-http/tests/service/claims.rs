@@ -160,7 +160,8 @@ async fn a_claim_is_recalled_then_ends_after_fourteen_days() -> Result<(), Fault
     let calls = world.take();
     let sent = calls.iter().find(|(call, _)| call.starts_with("POST"));
     let mentions = &sent.ok_or("no message")?.1["allowed_mentions"];
-    assert_eq!(mentions["users"], json!(["11"]), "only the member is told");
+    let only_them = json!({"parse": [], "users": ["11"]});
+    assert_eq!(*mentions, only_them, "only the member is told");
     assert!(content(&first(&world, 77)).starts_with("**Claimed by <@11>**"));
 
     let again = world.restart("claim-end", bot).await?;
@@ -252,12 +253,127 @@ async fn the_chosen_role_hears_once_of_an_issue_to_claim() -> Result<(), Fault> 
     assert_eq!(told, ["<@&10>, this issue can be claimed."]);
     let calls = world.take();
     let (_, sent) = calls.last().ok_or("no call")?;
-    assert_eq!(sent["allowed_mentions"]["roles"], json!(["10"]));
+    assert_eq!(
+        sent["allowed_mentions"],
+        json!({"parse": [], "roles": ["10"]})
+    );
     for labels in [&[][..], &["important"][..]] {
         world.github(OPEN, json!([issue(7, labels)]));
         service.bot.sync_forum().await;
     }
     assert_eq!(said(&world, 77).len(), 1, "told once");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_role_that_was_not_told_is_told_at_the_next_pass() -> Result<(), Fault> {
+    let (world, service) = World::open("claim-role").await?;
+    world.github(OPEN, json!([issue(7, &["important"])]));
+    world.fail("POST /channels/77/messages", 500, 0);
+    service.bot.sync_forum().await;
+    world.repair("POST /channels/77/messages");
+    for _ in 0..2 {
+        service.bot.sync_forum().await;
+    }
+    assert_eq!(said(&world, 77), ["<@&10>, this issue can be claimed."]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_issue_closed_and_unlabeled_at_once_loses_its_buttons() -> Result<(), Fault> {
+    for restarted in [false, true] {
+        let name = format!("claim-closed-{restarted}");
+        let (world, service) = forum(&name, &[issue(7, &["important"])]).await?;
+        press(&world, &service, 11, "0", (77, "Claim")).await?;
+        let mut closed = issue(7, &[]);
+        closed["state"] = json!("closed");
+        world.github(OPEN, json!([]));
+        world.github(&format!("{OPEN}/7"), closed);
+        if restarted {
+            let again = world.restart(&name, &service.bot).await?;
+            again.sync_forum().await;
+        } else {
+            service.bot.sync_forum().await;
+        }
+        let shown = first(&world, 77);
+        assert!(usable(&shown).is_empty(), "{restarted}: {shown}");
+        assert!(!content(&shown).contains("<@11>"), "{shown}");
+        assert!(world.rooms(|rooms| rooms.is_archived(77)));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_member_leaves_the_post_of_an_issue_closed_or_gone() -> Result<(), Fault> {
+    for gone in [false, true] {
+        let name = format!("claim-gone-{gone}");
+        let (world, service) = forum(&name, &[issue(7, &["important"])]).await?;
+        press(&world, &service, 11, "0", (77, "Claim")).await?;
+        world.github(OPEN, json!([]));
+        if gone {
+            world.rooms(|rooms| rooms.archive(77));
+        } else {
+            let mut closed = issue(7, &["important"]);
+            closed["state"] = json!("closed");
+            world.github(&format!("{OPEN}/7"), closed);
+        }
+        world.fail("PATCH /channels/77/messages/77", 500, 0);
+        service.bot.sync_forum().await;
+        assert_eq!(service.bot.store.posts().len(), 1, "{gone}: not finished");
+        world.repair("PATCH /channels/77/messages/77");
+        service.bot.sync_forum().await;
+        let shown = first(&world, 77);
+        assert!(!content(&shown).contains("<@11>"), "{gone}: {shown}");
+        assert!(usable(&shown).is_empty() && service.bot.store.posts().is_empty());
+        let told = said(&world, 77);
+        assert_eq!(told.len(), usize::from(!gone), "told once: {told:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_thread_that_is_not_read_stops_no_other() -> Result<(), Fault> {
+    let issues = [
+        issue(7, &["important"]),
+        issue(8, &["important"]),
+        issue(9, &["important"]),
+    ];
+    let (world, service) = forum("claim-unread", &issues).await?;
+    press(&world, &service, 11, "0", (77, "Claim")).await?;
+    press(&world, &service, 12, "0", (78, "Claim")).await?;
+    let again = world.restart("claim-unread", &service.bot).await?;
+    let service = serving(Arc::new(again))?;
+    world.fail("GET /channels/77/messages/77", 500, 0);
+    let taken = press(&world, &service, 13, "0", (79, "Claim")).await?;
+    assert!(text(&taken).contains("is yours until"), "{taken}");
+    let late = moment::now() + 15 * DAY;
+    service.bot.review_claims(late).await;
+    assert!(content(&first(&world, 78)).starts_with("Issue by ada"));
+    assert!(content(&first(&world, 77)).starts_with("**Claimed by"));
+    world.repair("GET /channels/77/messages/77");
+    service.bot.review_claims(late).await;
+    assert!(content(&first(&world, 77)).starts_with("Issue by ada"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_buttons_are_limited_and_answer_in_french() -> Result<(), Fault> {
+    let (world, service) = forum("claim-often", &[issue(7, &["important"])]).await?;
+    let data = json!({"component_type": 2, "custom_id": "release:"});
+    let mut click = interaction(11, 3, "0", data);
+    click["message"] = first(&world, 77);
+    click["locale"] = json!("fr");
+    let mut free = 0;
+    for _ in 0..12 {
+        let answer = service.interact(&click).await?;
+        assert!(is_private(&answer), "{answer}");
+        if text(&answer) == "Personne n'a pris ce ticket." {
+            free += 1;
+        } else {
+            assert!(text(&answer).starts_with("Trop de commandes."), "{answer}");
+        }
+    }
+    assert!((5..8).contains(&free), "{free}");
     Ok(())
 }
 

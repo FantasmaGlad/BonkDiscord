@@ -36,6 +36,7 @@ use twilight_model::http::interaction::{InteractionResponse, InteractionResponse
 
 use crate::ask::Ask;
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::reply::{Reply, deferred, flags};
 use bot_core::moment::hour_now;
 use options::Options;
@@ -196,7 +197,7 @@ async fn patiently(
             wait
         }
         Ok(Err(error)) => {
-            tracing::error!(%error, "a command failed");
+            tracing::error!(error = cause(&error), "a command failed");
             shape(ask.refuse("failed"))
         }
         Err(_) => {
@@ -211,7 +212,7 @@ fn finish_later(ask: &Ask, task: JoinHandle<Reply>, late: Late) {
     ask.bot.work.start(async move {
         let (ask, bot) = (&own, &own.bot);
         let reply = task.await.unwrap_or_else(|error| {
-            tracing::error!(%error, "a command failed");
+            tracing::error!(error = cause(&error), "a command failed");
             ask.refuse("failed")
         });
         tokio::time::sleep(HEAD_START).await;
@@ -222,7 +223,7 @@ fn finish_later(ask: &Ask, task: JoinHandle<Reply>, late: Late) {
         };
         measure(bot, late.started);
         if let Err(error) = sent {
-            tracing::error!(%error, "a late answer is not sent");
+            tracing::error!(error = cause(&error), "a late answer is not sent");
         }
     });
 }

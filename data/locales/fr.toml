@@ -78,6 +78,7 @@ disks = "`/run` avec `bonk list --all` liste les disques."
 
 [explain]
 exit = "Code de sortie {code}."
+others = "Aussi dans ce message : {codes}. `/explain` décrit un code."
 none = "Aucun code d'erreur de Bonk ne correspond. `/explain` complète pendant la saisie."
 message = "Ce message ne contient aucun code d'erreur de Bonk."
 

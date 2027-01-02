@@ -12,4 +12,4 @@ pub use aside::Aside;
 pub use health::{Check, Checks, Component};
 pub use knowledge::Knowledge;
 pub use limiter::Limiter;
-pub use work::Work;
+pub use work::{Work, ended};

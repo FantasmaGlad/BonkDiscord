@@ -54,7 +54,7 @@ pub(crate) async fn serve(config: Config) -> Result<(), Fault> {
         greeting.log(&line).await;
     });
     let mut server = tokio::spawn(server.into_future());
-    let mut gateway = tokio::spawn(listen(Arc::clone(&bot), token, stopped));
+    let mut gateway = tokio::spawn(listen(Arc::clone(&bot), token, None, stopped));
     upkeep::start(&mut tasks, &bot, bonk, &pulse, copies);
     let store = Arc::clone(&bot);
     tasks.spawn(keep_alive(pulse, move || store.store.is_writing()));

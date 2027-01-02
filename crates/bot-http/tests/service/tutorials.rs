@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::journal::Journal;
 use crate::support::{Fault, Service, command, is_private, text};
 use crate::world::World;
 
@@ -123,7 +124,8 @@ async fn the_channel_is_brought_back_to_the_list() -> Result<(), Fault> {
     world.rooms(|rooms| {
         let old = content(&written[2]).replace("Linux", "Plan 9");
         rooms.rewrite(CHANNEL, 2, &old);
-        rooms.rewrite(CHANNEL, 3, "**A guide removed since**");
+        rooms.rewrite(CHANNEL, 3, "**Old**\n<https://bonk-os.app/docs/old/>");
+        rooms.say(CHANNEL, "100", &json!({"content": "An answer of the bot"}));
         rooms.say(CHANNEL, "100", &written[0]);
         rooms.say(CHANNEL, "9", &json!({"content": "a word of a person"}));
     });
@@ -133,12 +135,16 @@ async fn the_channel_is_brought_back_to_the_list() -> Result<(), Fault> {
         .iter()
         .filter(|one| one["author"]["id"] == "100")
         .collect();
-    assert_eq!(own.len(), GUIDES);
+    assert_eq!(own.len(), GUIDES + 1, "{own:?}");
+    let answers = own
+        .iter()
+        .filter(|one| content(one) == "An answer of the bot");
+    assert_eq!(answers.count(), 1, "an answer is no guide");
     for known in &written {
         let same = own.iter().filter(|one| content(one) == content(known));
         assert_eq!(same.count(), 1, "{known}");
     }
-    assert_eq!(repaired.len(), GUIDES + 1, "a person is left alone");
+    assert_eq!(repaired.len(), GUIDES + 2, "a person is left alone");
     Ok(())
 }
 
@@ -160,5 +166,16 @@ async fn a_channel_that_is_not_read_is_not_written() -> Result<(), Fault> {
         100,
         "older messages may hold the guides"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_channel_with_another_use_is_named_and_left_alone() -> Result<(), Fault> {
+    let (journal, _guard) = Journal::open();
+    let (world, service) = World::open("tutorials-shared").await?;
+    service.bot.sync_tutorials().await;
+    assert!(world.names().is_empty());
+    let told = journal.take("the channel of the guides has another use");
+    assert_eq!(told.len(), 1, "{told:?}");
     Ok(())
 }

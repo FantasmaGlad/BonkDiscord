@@ -11,7 +11,8 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::{ChannelMarker, TagMarker};
 
 use crate::bot::Bot;
-use crate::claim::{Board, Card, Claim, is_claimable};
+use crate::cause::cause;
+use crate::claim::{Board, Card, Seat, is_claimable};
 use crate::refused::{self, Sent, UNKNOWN_CHANNEL};
 use crate::reply::Reply;
 use crate::text;
@@ -69,16 +70,24 @@ fn body(topic: &Topic) -> String {
     )
 }
 
-fn shown(topic: &Topic, claim: Option<Claim>) -> Reply {
-    if is_claimable(topic) {
+fn seated(topic: &Topic, seat: Seat) -> Seat {
+    match seat {
+        _ if !is_claimable(topic) => Seat::Absent,
+        Seat::Absent => Seat::Free,
+        seat => seat,
+    }
+}
+
+fn shown(topic: &Topic, seat: Seat) -> Reply {
+    if seat == Seat::Absent {
+        Reply::public(body(topic))
+    } else {
         let card = Card {
-            claim,
+            claim: seat.claim(),
             body: body(topic),
             url: topic.url.clone(),
         };
         card.reply()
-    } else {
-        Reply::public(body(topic))
     }
 }
 
@@ -141,7 +150,11 @@ impl Bot {
             let topics = match self.github.open_topics(repository).await {
                 Ok(topics) => topics,
                 Err(error) => {
-                    tracing::warn!(%error, repository, "open topics are not read");
+                    tracing::warn!(
+                        error = cause(&error),
+                        repository,
+                        "open topics are not read"
+                    );
                     continue;
                 }
             };
@@ -162,8 +175,18 @@ impl Bot {
         match self.github.topic(&id.repository, id.number).await {
             Ok(topic) if topic.open => {}
             Ok(topic) => self.follow(board, &topic).await,
-            Err(ClientError::NotFound) => self.store.forget_post(id),
-            Err(error) => tracing::warn!(%error, "a closed topic is not read"),
+            Err(ClientError::NotFound) => self.forget(board, id).await,
+            Err(error) => tracing::warn!(error = cause(&error), "a closed topic is not read"),
+        }
+    }
+
+    async fn forget(&self, board: &mut Board, id: &TopicId) {
+        let Some(post) = self.store.post(id) else {
+            return;
+        };
+        match self.clear(board, post.thread).await {
+            Ok(()) => self.store.forget_post(id),
+            Err(error) => tracing::warn!(error = cause(&*error), "a claim is not erased"),
         }
     }
 
@@ -172,8 +195,11 @@ impl Bot {
         let done = match (self.store.post(&id), topic.open) {
             (None, false) => Ok(()),
             (None, true) => self.open_post(board, &id, topic).await,
-            (Some(post), false) => self.close_post(&id, topic, post).await,
-            (Some(post), true) if post.digest == digest(topic) => Ok(()),
+            (Some(post), false) => self.close_post(board, &id, topic, post).await,
+            (Some(post), true) if post.digest == digest(topic) => {
+                self.offer(topic, post.thread).await;
+                Ok(())
+            }
             (Some(post), true) => self.update_post(board, &id, topic, post).await,
         };
         let Err(error) = done else { return };
@@ -186,7 +212,12 @@ impl Bot {
             );
             self.store.forget_post(&id);
         } else {
-            tracing::warn!(%error, repository = id.repository, number = id.number, "a post is not updated");
+            tracing::warn!(
+                error = cause(&*error),
+                repository = id.repository,
+                number = id.number,
+                "a post is not updated"
+            );
         }
     }
 
@@ -209,7 +240,8 @@ impl Bot {
 
     async fn open_post(&self, board: &mut Board, id: &TopicId, topic: &Topic) -> Sent<()> {
         let tags = tags_of(topic, &self.known_tags().await?);
-        let reply = shown(topic, None);
+        let seat = seated(topic, Seat::Absent);
+        let reply = shown(topic, seat);
         let thread = self
             .http
             .create_forum_thread(self.settings.channels.contribute, &title(topic))
@@ -227,7 +259,7 @@ impl Bot {
             digest: digest(topic),
         };
         self.store.save_post(id, post);
-        board.insert(post.thread, None);
+        board.insert(post.thread, seat);
         self.offer(topic, post.thread).await;
         Ok(())
     }
@@ -247,20 +279,26 @@ impl Bot {
             .name(&title(topic))
             .applied_tags(Some(&tags))
             .await?;
-        let claim = if is_claimable(topic) {
-            self.claim_on(board, post.thread).await?
+        let seat = if is_claimable(topic) {
+            seated(topic, self.seat_on(board, post.thread).await?)
         } else {
-            None
+            Seat::Absent
         };
-        self.edit(post.thread, &shown(topic, claim)).await?;
-        board.insert(post.thread, claim);
+        self.edit(post.thread, &shown(topic, seat)).await?;
+        board.insert(post.thread, seat);
         let digest = digest(topic);
         self.store.save_post(id, Post { digest, ..post });
         self.offer(topic, post.thread).await;
         Ok(())
     }
 
-    async fn close_post(&self, id: &TopicId, topic: &Topic, post: Post) -> Sent<()> {
+    async fn close_post(
+        &self,
+        board: &mut Board,
+        id: &TopicId,
+        topic: &Topic,
+        post: Post,
+    ) -> Sent<()> {
         let thread: Id<ChannelMarker> = Id::new(post.thread);
         let end = match (topic.kind, topic.merged) {
             (Kind::PullRequest, true) => "Merged on GitHub.",
@@ -271,11 +309,7 @@ impl Bot {
             let digest = TOLD_CLOSED;
             self.store.save_post(id, Post { digest, ..post });
         }
-        if is_claimable(topic)
-            && let Err(error) = self.edit(post.thread, &Reply::public(body(topic))).await
-        {
-            tracing::warn!(%error, "a closed post keeps its buttons");
-        }
+        self.clear(board, post.thread).await?;
         self.http
             .update_thread(thread)
             .archived(true)

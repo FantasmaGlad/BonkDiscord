@@ -18,6 +18,7 @@ use twilight_model::id::marker::ChannelMarker;
 
 use crate::announce;
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::digest;
 use crate::refused::{Failure, failure};
 use crate::text;
@@ -174,7 +175,7 @@ impl Bot {
         }
         while let Some(done) = tasks.join_next().await {
             if let Err(error) = done {
-                tracing::error!(%error, "a delivery failed");
+                tracing::error!(error = cause(&error), "a delivery failed");
             }
         }
         count
@@ -204,7 +205,12 @@ impl Bot {
 
     fn fail(&self, due: &Due, error: &twilight_http::Error, now: u64) {
         let (event, own) = (due.event.as_str(), &due.subscription);
-        tracing::warn!(%error, event, subscription = own.id, "an announcement is not sent");
+        tracing::warn!(
+            error = cause(error),
+            event,
+            subscription = own.id,
+            "an announcement is not sent"
+        );
         match failure(error) {
             Failure::Gone => self
                 .store

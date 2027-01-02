@@ -11,6 +11,7 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::refused::{self, Sent, UNKNOWN_CHANNEL, UNKNOWN_MESSAGE};
 use crate::reply::Reply;
 
@@ -21,13 +22,29 @@ const RECALLED: u64 = 12 * DAY;
 pub(crate) const TAKE: &str = "claim:";
 pub(crate) const GIVE: &str = "release:";
 
-pub(crate) type Board = HashMap<u64, Option<Claim>>;
+pub(crate) type Board = HashMap<u64, Seat>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Claim {
     pub(crate) member: u64,
     since: u64,
     recalled: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Seat {
+    Absent,
+    Free,
+    Held(Claim),
+}
+
+impl Seat {
+    pub(crate) fn claim(self) -> Option<Claim> {
+        match self {
+            Self::Held(claim) => Some(claim),
+            Self::Absent | Self::Free => None,
+        }
+    }
 }
 
 enum Due {
@@ -113,6 +130,10 @@ impl Card {
         })
     }
 
+    fn seat(&self) -> Seat {
+        self.claim.map_or(Seat::Free, Seat::Held)
+    }
+
     pub(crate) fn reply(&self) -> Reply {
         let text = match self.claim {
             Some(claim) => format!(
@@ -158,23 +179,25 @@ impl Bot {
         }
     }
 
-    pub(crate) async fn claim_on(&self, board: &mut Board, thread: u64) -> Sent<Option<Claim>> {
+    pub(crate) async fn seat_on(&self, board: &mut Board, thread: u64) -> Sent<Seat> {
         if let Some(known) = board.get(&thread) {
             return Ok(*known);
         }
-        let claim = self.card(thread).await?.and_then(|card| card.claim);
-        board.insert(thread, claim);
-        Ok(claim)
+        let card = self.card(thread).await?;
+        let seat = card.map_or(Seat::Absent, |card| card.seat());
+        board.insert(thread, seat);
+        Ok(seat)
     }
 
-    pub(crate) async fn load_claims(&self, board: &mut Board) -> Sent<()> {
+    pub(crate) async fn load_claims(&self, board: &mut Board) {
         let posts = self.store.posts();
         let threads: HashSet<u64> = posts.iter().map(|(_, post)| post.thread).collect();
         board.retain(|thread, _| threads.contains(thread));
         for thread in threads {
-            self.claim_on(board, thread).await?;
+            if let Err(error) = self.seat_on(board, thread).await {
+                tracing::warn!(error = cause(&*error), thread, "a claim is not read");
+            }
         }
-        Ok(())
     }
 
     pub(crate) async fn write_claim(
@@ -189,26 +212,38 @@ impl Bot {
             .archived(false)
             .await?;
         self.edit(thread, &card.reply()).await?;
-        board.insert(thread, card.claim);
+        board.insert(thread, card.seat());
+        Ok(())
+    }
+
+    pub(crate) async fn clear(&self, board: &mut Board, thread: u64) -> Sent<()> {
+        if self.seat_on(board, thread).await? == Seat::Absent {
+            return Ok(());
+        }
+        if let Some(card) = self.card(thread).await? {
+            self.http
+                .update_thread(Id::new(thread))
+                .archived(false)
+                .await?;
+            self.edit(thread, &Reply::public(card.body)).await?;
+        }
+        board.insert(thread, Seat::Absent);
         Ok(())
     }
 
     pub async fn review_claims(&self, now: u64) {
         let mut board = self.forum.lock().await;
-        if let Err(error) = self.load_claims(&mut board).await {
-            tracing::warn!(%error, "the claims are not read");
-            return;
-        }
+        self.load_claims(&mut board).await;
         let held = board
             .iter()
-            .filter_map(|(thread, claim)| Some((*thread, claim.as_ref()?.due(now)?)));
+            .filter_map(|(thread, seat)| Some((*thread, seat.claim()?.due(now)?)));
         for (thread, due) in held.collect::<Vec<_>>() {
             let done = match due {
                 Due::Recall => self.recall(&mut board, thread).await,
                 Due::End => self.end_claim(&mut board, thread).await,
             };
             if let Err(error) = done {
-                tracing::warn!(%error, thread, "a claim is not reviewed");
+                tracing::warn!(error = cause(&*error), thread, "a claim is not reviewed");
             }
         }
     }

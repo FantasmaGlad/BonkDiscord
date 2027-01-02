@@ -4,7 +4,8 @@
 use bot_core::moment;
 
 use crate::ask::Ask;
-use crate::claim::{Board, Claim, GIVE, TAKE};
+use crate::cause::cause;
+use crate::claim::{Board, Claim, GIVE, Seat, TAKE};
 use crate::refused::Sent;
 use crate::reply::Reply;
 
@@ -36,7 +37,7 @@ pub(super) async fn answer(ask: &Ask, press: Press, thread: Option<u64>) -> Repl
         Press::Give => give(ask, &mut board, thread).await,
     };
     done.unwrap_or_else(|error| {
-        tracing::error!(%error, thread, "a claim is not written");
+        tracing::error!(error = cause(&*error), thread, "a claim is not written");
         ask.refuse("claim.silent")
     })
 }
@@ -55,9 +56,9 @@ async fn take(ask: &Ask, board: &mut Board, thread: u64) -> Sent<Reply> {
             ask.fill("claim.taken", &[("member", &member), ("end", &end)])
         }));
     }
-    bot.load_claims(board).await?;
-    let own = |claim: &Option<Claim>| claim.is_some_and(|claim| claim.member == ask.member);
-    let other = board.iter().find(|(_, claim)| own(claim));
+    bot.load_claims(board).await;
+    let own = |seat: &Seat| seat.claim().is_some_and(|claim| claim.member == ask.member);
+    let other = board.iter().find(|(_, seat)| own(seat));
     if let Some((other, _)) = other {
         return Ok(Reply::private(
             ask.fill("claim.another", &[("thread", other)]),

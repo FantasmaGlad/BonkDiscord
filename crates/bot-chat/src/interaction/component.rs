@@ -9,6 +9,7 @@ use twilight_model::http::interaction::{InteractionResponse, InteractionResponse
 
 use super::{explain, find, follow, image, recommend};
 use crate::ask::Ask;
+use crate::cause::cause;
 use crate::reply::Reply;
 
 pub(super) fn respond(
@@ -55,7 +56,7 @@ fn delete(ask: &Ask, interaction: &Interaction, owner: &str) -> InteractionRespo
         tokio::time::sleep(super::HEAD_START).await;
         let client = own.http.interaction(own.settings.application);
         if let Err(error) = client.delete_response(&token).await {
-            tracing::error!(%error, "an answer is not removed");
+            tracing::error!(error = cause(&error), "an answer is not removed");
         }
     });
     InteractionResponse {

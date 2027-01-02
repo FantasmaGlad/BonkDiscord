@@ -13,7 +13,7 @@ use crate::world::World;
 const POST: u64 = 70;
 const COMMANDS: u64 = 41;
 
-fn message(author: u64, channel: u64, content: &str) -> Value {
+pub fn message(author: u64, channel: u64, content: &str) -> Value {
     json!({"id": "5", "channel_id": channel.to_string(), "guild_id": GUILD, "type": 0, "content": content,
         "timestamp": "2026-01-01T00:00:00.000000+00:00", "edited_timestamp": null, "tts": false,
         "mention_everyone": false, "mentions": [], "mention_roles": [], "attachments": [], "embeds": [], "pinned": false,
@@ -122,6 +122,66 @@ async fn other_places_robots_and_unknown_codes_have_no_answer() -> Result<(), Fa
 }
 
 #[tokio::test]
+async fn a_code_shown_but_not_explained_is_still_explained() -> Result<(), Fault> {
+    let (world, service) = World::open("pasted-shown").await?;
+    for shown in [
+        "**Linux laptop**\n```text\n$ bonk write\nWrite failed [E4001]\n```",
+        "> **E4001 Write failed**",
+        "Also in this message: E4001.",
+    ] {
+        world.rooms(|rooms| rooms.say(POST, "100", &json!({"content": shown})));
+    }
+    hear(&service, message(2, POST, "E4001")).await?;
+    let told = answers(&world, POST);
+    assert_eq!(told.len(), 4, "{told:?}");
+    assert!(told[3].starts_with("**E4001 Write failed**"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_message_of_discord_itself_has_no_answer() -> Result<(), Fault> {
+    let (world, service) = World::open("pasted-system").await?;
+    for kind in [4, 6, 18, 21, 24, 46] {
+        let mut system = message(2, POST, "renamed E4001");
+        system["type"] = json!(kind);
+        hear(&service, system).await?;
+    }
+    assert!(world.names().is_empty());
+    let mut reply = message(2, POST, "E4001");
+    reply["type"] = json!(19);
+    hear(&service, reply).await?;
+    assert_eq!(answers(&world, POST).len(), 1, "a reply is a message");
+    Ok(())
+}
+
+#[tokio::test]
+async fn three_codes_are_explained_and_the_others_named() -> Result<(), Fault> {
+    let (world, service) = World::open("pasted-many").await?;
+    let codes = "E1001 E1002 E1003 E1004 E2001";
+    hear(&service, message(2, POST, codes)).await?;
+    let told = answers(&world, POST);
+    assert_eq!(told[0].matches("Severity: ").count(), 3, "{told:?}");
+    assert!(told[0].ends_with("Also in this message: E1004, E2001. `/explain` describes a code."));
+    hear(&service, message(3, POST, codes)).await?;
+    let told = answers(&world, POST);
+    assert_eq!(told[1].matches("Severity: ").count(), 2, "{told:?}");
+    assert!(!told[1].contains("Also in"), "{told:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_member_does_not_fill_a_thread_with_codes() -> Result<(), Fault> {
+    let (world, service) = World::open("pasted-often").await?;
+    let codes = service.bot.knowledge.codes.all();
+    for code in codes.iter().take(12) {
+        hear(&service, message(2, POST, &code.code)).await?;
+    }
+    let told = answers(&world, POST).len();
+    assert!((5..8).contains(&told), "{told}");
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_thread_that_cannot_be_read_has_no_answer() -> Result<(), Fault> {
     let (world, service) = World::open("pasted-unread").await?;
     world.fail("GET /channels/70/messages", 500, 0);
@@ -138,7 +198,12 @@ async fn the_text_of_a_message_reaches_no_journal_and_no_file() -> Result<(), Fa
     for channel in [POST, COMMANDS] {
         hear(&service, message(2, channel, "serial KX-7781, E4001")).await?;
     }
-    assert!(journal.take("KX-7781").is_empty());
+    let lines = journal.take("");
+    let refused = lines.iter().filter(|line| line.contains("code 50013"));
+    assert_eq!(refused.count(), 1, "{lines:?}");
+    for text in ["KX-7781", "refused\""] {
+        assert!(!lines.iter().any(|line| line.contains(text)), "{lines:?}");
+    }
     service.bot.store.close();
     for file in std::fs::read_dir(folder("pasted-private"))? {
         let path = file?.path();

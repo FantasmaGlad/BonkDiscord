@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bot_catalog::{SOURCE, published, read};
-use bot_chat::Bot;
+use bot_chat::{Bot, cause};
 use bot_core::{Component, moment};
 use bot_knowledge::{Bonk, ReadError};
 use tokio::sync::Notify;
@@ -50,7 +50,7 @@ pub(crate) fn start(
 pub(crate) async fn register(bot: Arc<Bot>) {
     let mut wait = FIRST_WAIT;
     while let Err(error) = bot.register_commands().await {
-        tracing::warn!(%error, "the commands are not registered");
+        tracing::warn!(error = cause(&*error), "the commands are not registered");
         tokio::time::sleep(wait).await;
         wait = (wait * 2).min(LONGEST_WAIT);
     }

@@ -8,6 +8,7 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::ChannelMarker;
 
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::refused::Sent;
 
 const READ: u16 = 100;
@@ -25,9 +26,16 @@ impl Bot {
         let Some(channel) = self.settings.channels.tutorials else {
             return true;
         };
+        if self.settings.channels.has_another_use(channel) {
+            tracing::error!(%channel, "the channel of the guides has another use, and gets no guide");
+            return true;
+        }
         let done = self.keep_tutorials(channel).await;
         if let Err(error) = &done {
-            tracing::warn!(%error, "the guides are not kept in their channel");
+            tracing::warn!(
+                error = cause(&**error),
+                "the guides are not kept in their channel"
+            );
         }
         done.is_ok()
     }
@@ -51,7 +59,13 @@ impl Bot {
             return Err("the channel holds too many messages to find the guides".into());
         }
         let own = self.settings.application.get();
-        known.retain(|said| said.author.id.get() == own && said.kind == MessageType::Regular);
+        let mark = self.knowledge.guides.index(Language::ENGLISH.id());
+        let mark = format!("<{mark}");
+        known.retain(|said| {
+            said.author.id.get() == own
+                && said.kind == MessageType::Regular
+                && said.content.contains(&mark)
+        });
         known.reverse();
         for guide in self.knowledge.guides.all() {
             let text = self.tutorial(guide);

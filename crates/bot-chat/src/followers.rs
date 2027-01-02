@@ -13,6 +13,7 @@ use twilight_model::id::Id;
 use twilight_model::id::marker::UserMarker;
 
 use crate::bot::Bot;
+use crate::cause::cause;
 use crate::delivery::{AT_ONCE, once};
 use crate::digest;
 use crate::publication::recent;
@@ -87,15 +88,21 @@ impl Bot {
         match failure.unwrap_or(PrivateFailure::Passing) {
             PrivateFailure::Unreachable => {
                 self.store.unfollow(member.get(), None);
-                tracing::info!(%error, "a follower cannot be reached, and is forgotten");
+                tracing::info!(
+                    error = cause(error),
+                    "a follower cannot be reached, and is forgotten"
+                );
                 false
             }
             PrivateFailure::Unacceptable => {
-                tracing::error!(%error, "a message to a follower is refused for good");
+                tracing::error!(
+                    error = cause(error),
+                    "a message to a follower is refused for good"
+                );
                 true
             }
             PrivateFailure::Passing => {
-                tracing::warn!(%error, "a follower is not told");
+                tracing::warn!(error = cause(error), "a follower is not told");
                 false
             }
         }
